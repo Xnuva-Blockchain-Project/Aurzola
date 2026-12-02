@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "component": "Contextual PoW seed tracker",
+  "source_baseline": "95e1b9d3e823694c934543cf3d91334dd3b1f264",
+  "staging_branch": "modules/pow-contextual-seed-tracker",
+  "source_paths": [
+    "aurzola-core/src/consensus/pow/seed_tracker.h"
+  ],
+  "qualification_paths": [
+    "programme/qualification/profundus-identity/seed_tracker_contract.cpp"
+  ],
+  "scope": "Generic hash/header/context template. Keep pow_seed_tracker.h and authenticated ancestry/PoW validation in the currency core.",
+  "dependencies": "PoW consensus transition header; pin the extracted transition module before standalone release.",
+  "status": "staged_unqualified",
+  "repository_creation": "deferred until developer machine session",
+  "extraction_requirements": [
+    "Preserve license, attribution and relevant history",
+    "Keep native adapters and chain policy in the consumer",
+    "Compile standalone contract tests and native regressions",
+    "Pin reviewed module revision before integrating into any currency",
+    "Do not alter live networks or consensus rules"
+  ]
+}
