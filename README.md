@@ -1,23 +1,42 @@
-# Aurzola Core (AUZV)
+# Aurzola Core (AUZV) — Phoenix
 
-Part of the XNUVA Blockchain Project.
+**Transition Release 2 | Current main branch**
 
-## Development status
+Part of the [XNUVA Blockchain Project](https://github.com/Xnuva-Blockchain-Project).
 
-Aurzola Transition Release 2 continues the modernisation
-of the historical Europa (ERA) cryptocurrency.
+Aurzola is the continuation of the historical Europa (ERA) decentralised
+proof-of-work cryptocurrency. Phoenix is the current maintained source
+baseline, succeeding the experimental Frankenstein release.
 
-[Transition Release 1](https://github.com/Xnuva-Blockchain-Project/Aurzola/releases/tag/v1.0.0-rc1)
-is the unstable experimental "Frankenstein" release: non-mining node testing only.
-Retain existing Europa wallets and mining installations until Release 2 is qualified.
+## Release status
 
-See [the Release 2 requirements register](programme/docs/AURZOLA-TR2-REGISTER.md)
-and [installation guide](INSTALL).
+| Generation | Status |
+| --- | --- |
+| Frankenstein — Transition Release 1 | Historical experimental, non-mining release; [protected archive branch](https://github.com/Xnuva-Blockchain-Project/Aurzola/tree/archive/frankenstein-release-1) and [v1.0.0-rc1](https://github.com/Xnuva-Blockchain-Project/Aurzola/releases/tag/v1.0.0-rc1). Not the maintained release line. |
+| Phoenix — Transition Release 2 | Current maintained source on [main](https://github.com/Xnuva-Blockchain-Project/Aurzola/tree/main), focused on network recovery, mining, wallet continuity and operational resilience. |
+| Profundus — Release 3 | Next-generation [development branch](https://github.com/Xnuva-Blockchain-Project/Aurzola/tree/development/profundus-r5-independence), pursuing independent architecture and Quantum Shield integration. Not a production release. |
 
-The development objective is a qualified production release.
+Phoenix's presence on main does not itself certify every Golden Standard
+release gate. Consult the [GitHub Releases page](https://github.com/Xnuva-Blockchain-Project/Aurzola/releases)
+for published packages and their release-specific instructions. A Phoenix
+tagged binary release has not yet been published there as of 2 December 2026.
 
-The current development source is not approved for production deployment.
-Mainnet block-template creation remains disabled pending qualification.
+## Phoenix capabilities and network recovery
+
+- Historical Europa blockchain and wallet continuity.
+- Native Qt graphical wallet, wallet migration and blockchain recovery tooling.
+- Historical Scrypt proof-of-work compatibility and native mining support.
+- Shared modular XNUVA RandomX Engine and resilience infrastructure.
+- Chain-identity, connectivity, synchronisation and mining-readiness checks.
+- Explicitly opted-in, constrained stale-tip recovery for the permitted
+  chain parent; not a general bypass of consensus or validation rules.
+- RPC, transaction indexing and blockchain explorer integration.
+
+Mainnet mining is no longer categorically disabled in the Phoenix source.
+Native CPU mining requires explicit opt-in and applicable readiness checks;
+block-template creation remains subject to chain identity and safety gates.
+The network recovery programme is distinct from a completed, independently
+qualified production release.
 
 ## Project identity
 
@@ -33,17 +52,13 @@ a beloved companion of the project founder.
 
 ## Blockchain continuity
 
-Aurzola is the continuation of the Europa blockchain.
+Aurzola preserves the Europa blockchain. Modernisation does not authorise
+a blockchain reset, coin swap or arbitrary balance alteration.
 
-Modernisation does not authorise a blockchain reset,
-coin swap or arbitrary balance alteration.
-
-Historical ownership, genesis, transaction history,
-address compatibility and monetary rules must be preserved.
-
-The proposed release includes a specific legacy recovery
-mechanism which requires independent historical and
-monetary qualification before production deployment.
+Historical ownership, genesis, transaction history, address compatibility
+and monetary rules must be preserved. The separately specified legacy
+recovery mechanism at height 18,000 requires historical and monetary
+qualification; it is not discretionary balance redistribution.
 
 ## Monetary policy
 
@@ -52,70 +67,80 @@ monetary qualification before production deployment.
 - Mainnet subsidy halving interval: 210,000 blocks.
 - Coinbase maturity: 20 blocks.
 
-The existing development recovery policy must be qualified
-against historical chain data and the lifetime issuance cap.
+The legacy recovery policy must be qualified against historical chain data
+and the lifetime issuance cap. No adaptive lost-coin emission is activated
+by this release.
 
-No adaptive lost-coin emission is activated by this release.
+## Proof-of-work transition
 
-## Technology
+Phoenix retains historical Scrypt validation before the scheduled RandomX
+boundary. The main branch configures the following forward-only sequence:
 
-- Modernised Bitcoin Core 31.1-derived foundation.
-- Historical Scrypt proof-of-work compatibility.
-- Shared modular XNUVA RandomX Engine.
-- Native Qt graphical wallet.
-- Shared modular localisation infrastructure.
-- Independent software development and release lifecycle.
+| Block height | Proof of work / milestone |
+| --- | --- |
+| Before 18,000 | Historical Scrypt |
+| 18,000 | Legacy recovery boundary under Scrypt |
+| 18,001–18,999 | Scrypt |
+| 19,000 onward | Scheduled RandomX activation in the Phoenix source |
 
-RandomX mainnet activation remains disabled.
+The configured RandomX epoch length is 2,048 blocks. This is a source
+configuration, not evidence that the live network has reached the activation
+height or that the transition has been independently qualified.
+Network readiness, historical replay, recovery accounting and coordinated
+activation remain essential. Legacy Scrypt-only nodes cannot validate the
+post-activation RandomX chain.
 
-Future development follows an independent project roadmap,
-with selectively reviewed upstream security improvements
-and continued upstream attribution.
+See the [RandomX transition qualification record](programme/docs/AURZOLA-TR2-RANDOMX-ACTIVATION.md).
 
-## Engineering status
+## Engineering and qualification
 
-The preserved functional development foundation achieved
-156 cumulative regression passes across development builds.
+Phoenix builds on the modernised Bitcoin Core 31.1-derived foundation,
+shared localisation infrastructure and independent software development
+and release lifecycle.
 
-This does not constitute qualification of the final
-branded release candidate.
+The preserved functional foundation achieved 156 cumulative regression
+passes across development builds. Subsequent Phoenix resilience batches
+have additional targeted evidence; neither establishes full qualification
+of every later commit.
 
-The final release requires fresh regression testing,
-historical blockchain replay, monetary reconciliation,
-wallet compatibility, independent network acceptance,
-proxy qualification, restart and recovery testing,
-and sustained operation verification.
+The Golden Standard requires exact-candidate regression, historical replay,
+monetary reconciliation, wallet compatibility, independent live-network
+block acceptance, wallet credit and treasury accounting where applicable,
+restart/recovery and 24–48 hours of sustained operation before production
+release approval.
 
-## Repository structure
+- [Release 2 requirements register](programme/docs/AURZOLA-TR2-REGISTER.md)
+- [Phoenix resilience P05–P06](programme/docs/PHOENIX-RESILIENCE-P05-P06.md)
+- [Phoenix resilience P07–P08](programme/docs/PHOENIX-RESILIENCE-P07-P08.md)
 
-The modernised application source is under aurzola-core/.
+## Repository structure and building
 
-The active source directory is independently named for Aurzola. Some internal
-build targets and implementation identifiers retain inherited names pending a
-coordinated compatibility audit. Root src/, upstream snapshots and TAO
-migration research are historical references, not the active application.
+The active application source is under `aurzola-core/`. Root `src/`,
+upstream snapshots and TAO migration research are historical references,
+not the active application. Inherited implementation identifiers remain
+where required for compatibility pending coordinated review.
 
-Active development branch:
+The [INSTALL file](INSTALL) contains the earlier Transition Release 2
+development build instructions. Its mining-status statements are historical
+and must not be used as the current Phoenix mining policy. Use isolated
+build and test environments, retain secure wallet backups, and do not
+overwrite historical wallet or blockchain data.
 
-modernisation/aurzola-transition-release-2
-
-Preserved functional foundation:
-
-20fc7ddd5933ffe6770b54f4815f93e368213f85
+Current maintained branch: `main`.
+Future independent development: `development/profundus-r5-independence`.
 
 ## Historical repository
 
-https://github.com/Xnuva-Blockchain-Project/Europa
+[Europa](https://github.com/Xnuva-Blockchain-Project/Europa)
 
 ## Shared project components
 
-https://github.com/Xnuva-Blockchain-Project/Xnuva-RandomX-Engine
-
-https://github.com/Xnuva-Blockchain-Project/Localisation
+- [XNUVA RandomX Engine](https://github.com/Xnuva-Blockchain-Project/Xnuva-RandomX-Engine)
+- [Localisation](https://github.com/Xnuva-Blockchain-Project/Localisation)
 
 ## Engineering standards
 
-https://github.com/Xnuva-Blockchain-Project/Golden-Standard-Modernisation
+[Golden Standard Modernisation](https://github.com/Xnuva-Blockchain-Project/Golden-Standard-Modernisation)
 
 Reliability first. Release second.
 
@@ -123,8 +148,10 @@ Reliability first. Release second.
 
 Distributed under the applicable MIT software licence.
 
-Existing upstream copyright notices, third-party
-licences and Git development ancestry are preserved.
+Existing upstream copyright notices, third-party licences and Git development
+ancestry are preserved. Future development follows an independent project
+roadmap, with selectively reviewed upstream security improvements and
+continued upstream attribution.
 
 ## Project website
 
