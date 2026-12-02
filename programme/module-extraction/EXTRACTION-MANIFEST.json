@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "component": "Legacy PoW retarget arithmetic",
+  "source_baseline": "95e1b9d3e823694c934543cf3d91334dd3b1f264",
+  "staging_branch": "modules/pow-retarget-arithmetic",
+  "source_paths": [
+    "aurzola-core/src/consensus/pow/retarget_arithmetic.h"
+  ],
+  "qualification_paths": [
+    "aurzola-core/src/test/pow_tests.cpp"
+  ],
+  "scope": "Generic arithmetic template only; preserve fixed-width arithmetic semantics. Keep difficulty policy, limits, ancestry selection and compact encoding in the currency core. Extract independent fixtures from neutral_legacy_retarget_arithmetic without deleting the native test.",
+  "dependencies": "A compatible target arithmetic type supplied by each consumer; native arith_uint256 for Aurzola. Not a universal difficulty policy.",
+  "status": "staged_unqualified",
+  "repository_creation": "deferred until developer machine session",
+  "extraction_requirements": [
+    "Preserve license, attribution and relevant history",
+    "Keep native adapters and chain policy in the consumer",
+    "Compile standalone contract tests and native regressions",
+    "Pin reviewed module revision before integrating into any currency",
+    "Do not alter live networks or consensus rules"
+  ]
+}
