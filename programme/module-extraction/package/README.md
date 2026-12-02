@@ -17,3 +17,11 @@ cmake --install /tmp/xnuva-tx-structure-build --prefix /tmp/xnuva-module-prefix
 Downstream: find_package(XnuvaTransactionStructure CONFIG REQUIRED),
 link Xnuva::TransactionStructure. No package or native tests executed yet.
 Repository creation deferred to developer machine session.
+
+## R3M transaction lock extension
+
+Absolute finality and relative sequence-lock calculation/evaluation.
+The consumer supplies policy constants, activation state and authenticated
+prevout heights and ancestor median time. Inherited integer arithmetic
+preconditions remain mandatory. Exact source blob 5e43338bc849b5a3d30223f58d13a9752d523999
+from 5710bc51f71cdefdae7b60d54bd41cb1df534bc0. Standalone lock contract and native transaction tests pending.
