@@ -3,6 +3,7 @@ on:
   push:
     branches: [development/profundus-f3-consolidation]
     paths:
+      - 'aurzola-core/src/**'
       - 'programme/qualification/profundus-batch/*.py'
       - '.github/workflows/profundus-campaign.yml'
   workflow_dispatch:
