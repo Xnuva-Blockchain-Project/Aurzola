@@ -92,3 +92,19 @@ Convergence priorities, not new features:
 Use this register as the rolling checkpoint. Record exact source/run IDs
 and affected tests, avoid redundant tests and new module proliferation.
 No production code, consensus, activation, Phoenix or release changes.
+
+## F3W–F3X — native diagnostic convergence (2 December 2026)
+
+F3W corrective source f07e83b1e7f347e51346e7fb58c479d50de3fa47: campaign evidence run 46932498543
+and native core smoke run 46932498476 both passed. Native job verified
+candidate compilation, canonical diagnostic target filenames, affected
+PoW tests, adapter and validation candidate tests. The separate core job
+was intentionally skipped on this branch. The three standalone diagnostic
+executables were built but their execution was not evidenced by F3W.
+
+F3X adds execution of the three already-built diagnostics to the same
+consolidated CI job, with a bounded step timeout. No second build within
+the job, production code, reference vectors, consensus rules or activation
+changes. F3X runtime result remains pending until the new workflow passes;
+no historical, identity, Quantum Shield production or Golden Standard gate
+is closed by these offline tests.
