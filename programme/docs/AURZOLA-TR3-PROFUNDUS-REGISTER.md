@@ -108,3 +108,23 @@ the job, production code, reference vectors, consensus rules or activation
 changes. F3X runtime result remains pending until the new workflow passes;
 no historical, identity, Quantum Shield production or Golden Standard gate
 is closed by these offline tests.
+
+## F3Y — staged module export qualification (2 December 2026)
+
+F3X source d676d1f8485b12c89f6b62ceffdd1d47c2f24ed6, run 46933656581 completed successfully at
+17:45:19 UTC. All three standalone diagnostics executed successfully,
+plus affected PoW and native adapter suites. No repeat required solely
+for documentation or export preparation.
+
+ERH-02 shared module register (blob 9198bb394c4023413158764ecca4e5878a6da29a)
+records eight repositories and nine staged export packages. All nine exact
+package snapshots were inspected for CMake, licence, tests and install
+structure. F3Y adds a separate path-scoped workflow to build, test, install
+and exercise the installed CMake targets via a clean downstream fixture
+using the existing contracts. Dependency order preserves MOD-09 before
+MOD-10, and MOD-14 before MOD-16. Debug builds keep fixture assertions
+active. Runtime evidence pending. This is staged export preparation, not
+independent repository qualification or a second currency integration.
+Repository creation remains deferred to the agreed workstation session.
+No live node, core code, dependency pin, activation or monetary changes.
+Identity and production gates remain open.
