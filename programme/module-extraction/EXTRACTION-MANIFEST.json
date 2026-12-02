@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "component": "PoW consensus transition",
+  "source_baseline": "95e1b9d3e823694c934543cf3d91334dd3b1f264",
+  "staging_branch": "modules/pow-consensus-transition",
+  "source_paths": [
+    "aurzola-core/src/consensus/pow/transition.h"
+  ],
+  "qualification_paths": [
+    "programme/qualification/profundus-identity/pow_transition_contract.cpp"
+  ],
+  "scope": "Standard library only. Coin-specific activation height and epoch are supplied by the caller. Native adapter pow_algorithm.h remains in the currency core.",
+  "dependencies": "None",
+  "status": "staged_unqualified",
+  "repository_creation": "deferred until developer machine session",
+  "extraction_requirements": [
+    "Preserve license, attribution and relevant history",
+    "Keep native adapters and chain policy in the consumer",
+    "Compile standalone contract tests and native regressions",
+    "Pin reviewed module revision before integrating into any currency",
+    "Do not alter live networks or consensus rules"
+  ]
+}
