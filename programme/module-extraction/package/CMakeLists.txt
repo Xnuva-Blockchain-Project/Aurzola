@@ -1,0 +1,31 @@
+cmake_minimum_required(VERSION 3.22)
+project(XnuvaChainAncestry LANGUAGES CXX)
+include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
+include(CTest)
+add_library(ChainAncestry INTERFACE)
+add_library(Xnuva::ChainAncestry ALIAS ChainAncestry)
+target_compile_features(ChainAncestry INTERFACE cxx_std_20)
+target_include_directories(ChainAncestry INTERFACE
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
+if(BUILD_TESTING)
+  add_executable(module_contract tests/contract.cpp)
+  target_link_libraries(module_contract PRIVATE Xnuva::ChainAncestry)
+  if(MSVC)
+    target_compile_options(module_contract PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(module_contract PRIVATE -UNDEBUG)
+  endif()
+  add_test(NAME XnuvaChainAncestry.contract COMMAND module_contract)
+endif()
+set(config_dir "${CMAKE_INSTALL_LIBDIR}/cmake/XnuvaChainAncestry")
+install(TARGETS ChainAncestry EXPORT XnuvaChainAncestryTargets)
+install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+install(EXPORT XnuvaChainAncestryTargets NAMESPACE Xnuva:: DESTINATION "${config_dir}")
+configure_package_config_file(cmake/Config.cmake.in
+  "${CMAKE_CURRENT_BINARY_DIR}/XnuvaChainAncestryConfig.cmake"
+  INSTALL_DESTINATION "${config_dir}")
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/XnuvaChainAncestryConfig.cmake"
+  DESTINATION "${config_dir}")
+install(FILES COPYING DESTINATION "${CMAKE_INSTALL_DATADIR}/XnuvaChainAncestry")

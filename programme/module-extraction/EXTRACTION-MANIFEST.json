@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "component": "Blockchain ancestry navigation",
-  "source_baseline": "3d6e58a4e64a3ab103ba6bfcc9c46d114450f3cf",
+  "component": "Blockchain ancestry and navigation",
+  "source_baseline": "551eebb183eccb57889b395d347458eb3db573fd",
   "source_paths": [
     "aurzola-core/src/chain/ancestry.h"
   ],
@@ -12,13 +12,13 @@
   "native_adapter_paths": [
     "aurzola-core/src/chain.cpp"
   ],
-  "dependencies": "Standard C++ headers only; caller-owned valid parent and skip pointers.",
+  "dependencies": "C++20 standard library; caller-owned valid rooted index graph, hash extraction and invariant checker.",
   "status": "staged_unqualified",
   "repository_creation": "deferred until developer machine session",
   "requirements": [
-    "Preserve copyright and original traversal semantics",
-    "Keep chain ownership, authentication and fork choice in currency core",
-    "Qualify standalone fixture and native chain_tests",
-    "Prepare package and pin reviewed revision before integration"
+    "Preserve original attribution and navigation semantics",
+    "Keep authentication, wire formats and fork choice in core",
+    "Qualify standalone and native chain tests",
+    "Pin qualified revision before integration"
   ]
 }
