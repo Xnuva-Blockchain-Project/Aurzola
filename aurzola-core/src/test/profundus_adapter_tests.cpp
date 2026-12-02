@@ -1012,7 +1012,11 @@ BOOST_FIXTURE_TEST_CASE(regtest_connected_candidate, ProfundusConnectedSetup)
     const auto restored_wallet=m_path_root/"profundus-restored-wallet";
     const auto restored_sidecar=m_path_root/"profundus-restored-sidecar";
     const auto damaged_sidecar=m_path_root/"profundus-damaged-sidecar";
-    for(const auto& dir:{wallet_dir,sidecar_dir,restored_wallet,restored_sidecar,damaged_sidecar})
+    const auto funded_wallet=m_path_root/"profundus-funded-wallet";
+    const auto funded_sidecar=m_path_root/"profundus-funded-sidecar";
+    const auto unrelated_wallet=m_path_root/"profundus-unrelated-wallet";
+    for(const auto& dir:{wallet_dir,sidecar_dir,restored_wallet,restored_sidecar,damaged_sidecar,
+                         funded_wallet,funded_sidecar,unrelated_wallet})
         BOOST_REQUIRE(fs::create_directory(dir));
     ::wallet::DatabaseOptions db_options;
     db_options.require_format=::wallet::DatabaseFormat::SQLITE;
@@ -1119,6 +1123,47 @@ BOOST_FIXTURE_TEST_CASE(regtest_connected_candidate, ProfundusConnectedSetup)
     BOOST_CHECK_EQUAL(snapshot->pending_incoming,0);
     BOOST_CHECK_EQUAL(snapshot->absent_or_unrelated,1U);
     BOOST_CHECK(!wallet_lab::InspectProtected(manager,*owner,*sidecar,pair->commitment,{point,point}));
+    // F4E2: a funded backup must preserve the same protected ownership
+    // after closing both databases. No in-memory wallet state is reused.
+    BOOST_REQUIRE(owner->Lock());
+    BOOST_REQUIRE(owner->GetDatabase().Backup(fs::PathToString(::wallet::SQLiteDataFile(funded_wallet))));
+    BOOST_REQUIRE(sidecar->Backup(fs::PathToString(::wallet::SQLiteDataFile(funded_sidecar))));
+    owner.reset();
+    sidecar.reset();
+    owner=::wallet::CWallet::LoadExisting(context,"profundus-funded-restore",open(funded_wallet),error,warnings);
+    BOOST_REQUIRE(owner);
+    sidecar=open(funded_sidecar);
+    BOOST_CHECK(owner->IsLocked());
+    snapshot=wallet_lab::InspectProtected(manager,*owner,*sidecar,pair->commitment,{point,legacy_point});
+    BOOST_REQUIRE(snapshot);
+    BOOST_CHECK_EQUAL(snapshot->confirmed_unverified,value);
+    BOOST_CHECK_EQUAL(snapshot->available_verified,0);
+    BOOST_CHECK(!owner->Unlock(wrong_passphrase));
+    BOOST_REQUIRE(owner->Unlock(passphrase));
+    snapshot=wallet_lab::InspectProtected(manager,*owner,*sidecar,pair->commitment,{point,legacy_point});
+    BOOST_REQUIRE(snapshot);
+    BOOST_CHECK_EQUAL(snapshot->available_verified,value);
+    BOOST_CHECK_EQUAL(snapshot->confirmed_unverified,0);
+    BOOST_CHECK_EQUAL(snapshot->absent_or_unrelated,1U);
+    BOOST_CHECK(snapshot->tip==funded.GetHash());
+    // An independently encrypted wallet with the same passphrase must
+    // never authenticate a different wallet's sidecar.
+    {
+        db_options.require_create=true;
+        db_options.require_existing=false;
+        auto unrelated=::wallet::CWallet::CreateNew(context,"profundus-unrelated",open(unrelated_wallet),
+            ::wallet::WALLET_FLAG_DESCRIPTORS,error,warnings);
+        db_options.require_create=false;
+        db_options.require_existing=true;
+        BOOST_REQUIRE(unrelated);
+        BOOST_REQUIRE(unrelated->EncryptWallet(passphrase));
+        BOOST_REQUIRE(unrelated->Unlock(passphrase));
+        const auto mismatch=wallet_lab::InspectProtected(manager,*unrelated,*sidecar,pair->commitment,{point});
+        BOOST_REQUIRE(mismatch);
+        BOOST_CHECK_EQUAL(mismatch->confirmed_unverified,value);
+        BOOST_CHECK_EQUAL(mismatch->available_verified,0);
+        BOOST_REQUIRE(unrelated->Lock());
+    }
     BOOST_REQUIRE(owner->Lock());
     snapshot=wallet_lab::InspectProtected(manager,*owner,*sidecar,pair->commitment,{point});
     BOOST_REQUIRE(snapshot);
