@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "component": "Transaction structure validation",
+  "source_baseline": "bc47bcd7382cb4fa7b4f92a2c1933484142d07f2",
+  "source_paths": [
+    "aurzola-core/src/consensus/tx_structure.h"
+  ],
+  "qualification_paths": [
+    "programme/qualification/profundus-identity/tx_structure_contract.cpp",
+    "aurzola-core/src/test/transaction_tests.cpp"
+  ],
+  "native_adapter_paths": [
+    "aurzola-core/src/consensus/tx_check.cpp"
+  ],
+  "dependencies": "XnuvaAtomicAmount; reviewed revision to be pinned after separate repository creation.",
+  "status": "staged_unqualified",
+  "repository_creation": "deferred until developer machine session",
+  "requirements": [
+    "Retain native rejection codes and order",
+    "Preserve source attribution",
+    "Qualify standalone and native transaction tests",
+    "Do not select chain policy or alter spend authorization",
+    "Pin reviewed amount module and qualify downstream import"
+  ]
+}
