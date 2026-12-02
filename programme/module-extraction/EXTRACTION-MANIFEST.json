@@ -1,19 +1,22 @@
 {
   "schema": 1,
   "component": "Transaction structure validation",
-  "source_baseline": "5710bc51f71cdefdae7b60d54bd41cb1df534bc0",
+  "source_baseline": "ff8be27775b6fb9c492c4e5832281090cf2d34dd",
   "source_paths": [
     "aurzola-core/src/consensus/tx_structure.h",
-    "aurzola-core/src/consensus/tx_locks.h"
+    "aurzola-core/src/consensus/tx_locks.h",
+    "aurzola-core/src/consensus/tx_value.h"
   ],
   "qualification_paths": [
     "programme/qualification/profundus-identity/tx_structure_contract.cpp",
     "aurzola-core/src/test/transaction_tests.cpp",
-    "programme/qualification/profundus-identity/tx_locks_contract.cpp"
+    "programme/qualification/profundus-identity/tx_locks_contract.cpp",
+    "programme/qualification/profundus-identity/tx_value_contract.cpp"
   ],
   "native_adapter_paths": [
     "aurzola-core/src/consensus/tx_check.cpp",
-    "aurzola-core/src/consensus/tx_verify.cpp"
+    "aurzola-core/src/consensus/tx_verify.cpp",
+    "aurzola-core/src/primitives/transaction.cpp"
   ],
   "dependencies": "XnuvaAtomicAmount; reviewed revision to be pinned after separate repository creation.",
   "status": "staged_unqualified",
@@ -24,6 +27,7 @@
     "Qualify standalone and native transaction tests",
     "Do not select chain policy or alter spend authorization",
     "Pin reviewed amount module and qualify downstream import",
-    "Preserve strict finality comparison, activation flags, authenticated median time and relative sequence semantics"
+    "Preserve strict finality comparison, activation flags, authenticated median time and relative sequence semantics",
+    "Preserve authenticated input lookup, maturity and rejection ordering; ordinary fee conservation is not coinstake or issuance policy"
   ]
 }

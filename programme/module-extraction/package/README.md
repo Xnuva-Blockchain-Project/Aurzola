@@ -25,3 +25,11 @@ The consumer supplies policy constants, activation state and authenticated
 prevout heights and ancestor median time. Inherited integer arithmetic
 preconditions remain mandatory. Exact source blob 5e43338bc849b5a3d30223f58d13a9752d523999
 from 5710bc51f71cdefdae7b60d54bd41cb1df534bc0. Standalone lock contract and native transaction tests pending.
+
+## R3N value conservation extension
+
+Bounded accumulation and ordinary transaction fee computation through the
+atomic amount dependency. Failed accumulation leaves the previous total
+unchanged. Not a UTXO database, authorization or issuance mechanism;
+not a coinstake reward validator. Exact source blob ea8c1fb493f76bc06b7fb0a904a89bb4e1535f7d
+from ff8be27775b6fb9c492c4e5832281090cf2d34dd. Compile-time and native transaction contracts pending.
