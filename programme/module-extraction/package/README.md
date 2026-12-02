@@ -19,3 +19,11 @@ Xnuva::AtomicAmount. Package and downstream import not yet tested.
 Native amount_tests remain required. Checked arithmetic is not yet
 adopted in consensus input summation; review separately. No independent
 repository creation until developer-machine session.
+
+## R3J decimal extension
+
+Locale-independent signed formatting and checked nonnegative parsing with
+consumer-selected decimal precision and text policy. Exact implementation
+blob 42840e3fc126488dab4711652958527d27273ca1 from 2d8fb0c2b25cbf0d537d7c6aa8b974c3419d599c. Native util_tests and standalone decimal
+contract are required. Fee fraction arithmetic remains in the core pending
+review; no changes to currency monetary policy. New tests not executed.

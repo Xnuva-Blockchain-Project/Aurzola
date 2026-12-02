@@ -1,16 +1,20 @@
 {
   "schema": 1,
   "component": "Atomic amount arithmetic",
-  "source_baseline": "5bcfe46bee24653d0d379feefb634822fd788f1b",
+  "source_baseline": "2d8fb0c2b25cbf0d537d7c6aa8b974c3419d599c",
   "source_paths": [
-    "aurzola-core/src/consensus/amount_arithmetic.h"
+    "aurzola-core/src/consensus/amount_arithmetic.h",
+    "aurzola-core/src/consensus/amount_decimal.h"
   ],
   "qualification_paths": [
     "programme/qualification/profundus-identity/amount_contract.cpp",
-    "aurzola-core/src/test/amount_tests.cpp"
+    "aurzola-core/src/test/amount_tests.cpp",
+    "programme/qualification/profundus-identity/amount_decimal_contract.cpp",
+    "aurzola-core/src/test/util_tests.cpp"
   ],
   "native_adapter_paths": [
-    "aurzola-core/src/consensus/amount.h"
+    "aurzola-core/src/consensus/amount.h",
+    "aurzola-core/src/util/moneystr.cpp"
   ],
   "dependencies": "C++20 standard library; consumer-supplied transaction amount limits",
   "status": "staged_unqualified",
@@ -19,6 +23,7 @@
     "Retain independent currency units and issuance schedules",
     "Preserve attribution and provenance",
     "Qualify standalone package, downstream import and native amount tests",
-    "Checked arithmetic adoption in validation requires separate consensus review"
+    "Checked arithmetic adoption in validation requires separate consensus review",
+    "Preserve consumer-specific decimal precision and accepted text syntax; fee arithmetic unchanged"
   ]
 }
