@@ -205,3 +205,20 @@ jobs:
         run: |
           ctest --test-dir /tmp/prf-build -R '^(profundus_adapter_tests|profundus\.validation_candidate)$' --verbose --output-on-failure --no-tests=error
           echo 'Candidate adapter and result transport only; no live consensus qualification.'
+      - name: Execute isolated two-process protected wallet recovery
+        if: github.ref == 'refs/heads/development/profundus-f3-consolidation'
+        timeout-minutes: 10
+        run: |
+          set -eu
+          umask 077
+          root=$(mktemp -d)
+          trap 'rm -rf "$root"' EXIT
+          export PROFUNDUS_BACKUP_ROOT="$root"
+          export PROFUNDUS_BACKUP_PHASE=write
+          /tmp/prf-build/bin/test_bitcoin --run_test=profundus_adapter_tests/regtest_cross_process_wallet_backup --catch_system_error=no --log_level=message -- DEBUG_LOG_OUT
+          test -s "$root/fixture-backup/owner.sqlite"
+          test -s "$root/fixture-backup/sidecar.sqlite"
+          test "$(wc -c < "$root/fixture-backup/commitment.bin")" -eq 32
+          export PROFUNDUS_BACKUP_PHASE=read
+          /tmp/prf-build/bin/test_bitcoin --run_test=profundus_adapter_tests/regtest_cross_process_wallet_backup --catch_system_error=no --log_level=message -- DEBUG_LOG_OUT
+          echo 'Separate-process encrypted key recovery and disposable chain spend only; historical chain restart remains unqualified.'
