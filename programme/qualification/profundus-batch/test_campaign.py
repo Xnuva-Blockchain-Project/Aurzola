@@ -167,6 +167,29 @@ class CampaignTests(unittest.TestCase):
             for legacy in ("<tao/","taox::consensus::","m_taox_","taox_randomx_"):
                 self.assertNotIn(legacy,source,path)
 
+    def test_no_active_tao_compatibility(self):
+        import re
+        import subprocess
+        prefix="aurzola-core/src/"
+        tracked=subprocess.check_output(["git","-C",str(ROOT),"ls-files","-z"],text=True).split("\0")
+        self.assertFalse(any(p.startswith(prefix+"tao/") for p in tracked))
+        pattern=re.compile(r"(?:\btaox?\s*::|\bnamespace\s+taox?\b|[<\"]tao/|\btao_randomx\b|\btaox_shared_randomx_foundation\b|\bTAO_ENABLE_RANDOMX\b|\bFETCHCONTENT_SOURCE_DIR_TAOX_SHARED_RANDOMX_FOUNDATION\b|\b(?:tao|taox)[-_](?:randomx|headerssync)[\w-]*|\bm_taox_\w+|\btaox_randomx_\w+)")
+        reject="if(DEFINED TAO_ENABLE_RANDOMX OR DEFINED FETCHCONTENT_SOURCE_DIR_TAOX_SHARED_RANDOMX_FOUNDATION)"
+        hits=[]
+        excluded=("secp256k1/","leveldb/","minisketch/","univalue/","ipc/libmultiprocess/","crc32c/")
+        for name in tracked:
+            if not name.startswith(prefix) or name[len(prefix):].startswith(excluded):
+                continue
+            p=ROOT/name
+            if p.suffix not in (".cpp",".h",".hpp",".c",".cmake",".in") and p.name!="CMakeLists.txt":
+                continue
+            for n,line in enumerate(p.read_text(encoding="utf-8").splitlines(),1):
+                if name==prefix+"CMakeLists.txt" and line.strip()==reject:
+                    continue
+                if pattern.search(line):
+                    hits.append(f"{name}:{n}: {line.strip()}")
+        self.assertEqual(hits,[],"\n".join(hits))
+
     def test_streaming_digest(self):
         with tempfile.TemporaryDirectory() as tmp:
             path=Path(tmp)/"log"

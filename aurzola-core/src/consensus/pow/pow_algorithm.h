@@ -26,7 +26,4 @@ inline std::optional<std::int64_t> RandomXSeedHeight(
 
 } // namespace xnuva::consensus_pow
 
-// Transitional namespace alias for legacy consumers.
-namespace taox { namespace consensus = ::xnuva::consensus_pow; }
-
 #endif

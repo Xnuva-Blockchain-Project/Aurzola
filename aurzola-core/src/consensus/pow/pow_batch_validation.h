@@ -1,4 +1,4 @@
-// TaoX experimental contextual PoW batch verification.
+// XNUVA contextual proof-of-work batch verification.
 // Development only — not release-qualified.
 
 #ifndef XNUVA_CONSENSUS_POW_BATCH_VALIDATION_H

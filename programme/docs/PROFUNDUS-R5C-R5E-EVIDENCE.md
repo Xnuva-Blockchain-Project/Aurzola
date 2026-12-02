@@ -84,3 +84,21 @@ Static campaign tests cover canonical names and both override cases;
 consolidated native CI builds all three diagnostics and runs pow_tests.
 Long diagnostic execution remains for final integrated qualification.
 Pending CI; no new module or production gate closure. Phoenix untouched.
+
+## F3T — remove obsolete TAO compatibility layer
+
+Owner directed removal, not indefinite retention. Delete all eleven
+forwarding headers under aurzola-core/src/tao (each was inspected and
+contained only forwarding declarations). Remove the transitional namespace
+aliases in canonical PoW and hashing headers, the old RandomX library alias,
+legacy archive name, and the old option translation. Obsolete cache keys now
+fail explicitly rather than being mapped or ignored. Use a clean build and
+the canonical XNUVA option and FetchContent key. Chain-specific subsidy stays
+in aurzola/subsidy.h. Original copyright, licence, repository history and
+historical programme records are retained. No algorithm, network, wallet,
+activation, dependency pin or monetary rule changed. Add a tracked active
+source guard rejecting old include paths, namespace uses, cache translations,
+legacy target names and diagnostic field identifiers; the single cache
+rejection condition is intentionally allowed. Scope excludes bundled vendor
+source and does not assert that every historical mention is gone. Native
+build and focused PoW qualification remain mandatory; no result assumed.

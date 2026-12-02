@@ -74,13 +74,4 @@ uint256 RandomXHeaderHashV2(const CBlockHeader& header,
 
 } // namespace xnuva::pow
 
-// Transitional source compatibility; not a binary ABI guarantee.
-namespace tao { namespace experimental {
-using xnuva::pow::RandomXLightHasher;
-using xnuva::pow::RandomXFullHasher;
-using xnuva::pow::MiningPreparationCancelled;
-using xnuva::pow::RandomXHashV2;
-using xnuva::pow::RandomXHeaderHashV2;
-} }
-
 #endif // XNUVA_CRYPTO_POW_RANDOMX_H

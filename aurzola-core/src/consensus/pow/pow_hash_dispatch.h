@@ -1,4 +1,4 @@
-// TaoX experimental PoW hash dispatch.
+// XNUVA parameter-driven proof-of-work hash dispatch.
 // DO NOT RELEASE — NO RANDOMX ACTIVATION.
 //
 // Algorithm and seed must come from independently

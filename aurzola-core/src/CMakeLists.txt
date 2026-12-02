@@ -101,23 +101,13 @@ target_link_libraries(xnuva_core_consensus
 # Aurzola hashing adapter: consumes the version-pinned shared
 # XNUVA RandomX foundation for consensus validation and mining.
 # Compiling RandomX support does not activate it on mainnet.
-# The legacy cache option is accepted on first configuration. Once the
-# canonical option exists it is authoritative; do not silently override it.
-if(DEFINED TAO_ENABLE_RANDOMX AND NOT DEFINED XNUVA_ENABLE_RANDOMX)
-  set(XNUVA_ENABLE_RANDOMX "${TAO_ENABLE_RANDOMX}" CACHE BOOL "Build the pinned RandomX engine")
+# Reject obsolete cache keys; never translate or silently ignore them.
+if(DEFINED TAO_ENABLE_RANDOMX OR DEFINED FETCHCONTENT_SOURCE_DIR_TAOX_SHARED_RANDOMX_FOUNDATION)
+  message(FATAL_ERROR "Obsolete RandomX build options. Configure a fresh build with XNUVA_ENABLE_RANDOMX and FETCHCONTENT_SOURCE_DIR_XNUVA_SHARED_RANDOMX_FOUNDATION if needed.")
 endif()
 option(XNUVA_ENABLE_RANDOMX "Build the pinned RandomX engine" ON)
-if(DEFINED TAO_ENABLE_RANDOMX AND NOT "${TAO_ENABLE_RANDOMX}" STREQUAL "${XNUVA_ENABLE_RANDOMX}")
-  message(WARNING "Both RandomX options are set; XNUVA_ENABLE_RANDOMX takes precedence. Remove the legacy TAO_ENABLE_RANDOMX cache entry.")
-endif()
-# Compatibility variable for existing same-scope CMake consumers only.
-set(TAO_ENABLE_RANDOMX "${XNUVA_ENABLE_RANDOMX}")
 if(XNUVA_ENABLE_RANDOMX)
   include(FetchContent)
-  # Refuse an obsolete source override rather than silently ignoring it.
-  if(FETCHCONTENT_SOURCE_DIR_TAOX_SHARED_RANDOMX_FOUNDATION)
-    message(FATAL_ERROR "Use FETCHCONTENT_SOURCE_DIR_XNUVA_SHARED_RANDOMX_FOUNDATION with a fresh build directory.")
-  endif()
   # Keep this exact audited commit until tests justify a controlled update.
   FetchContent_Declare(xnuva_shared_randomx_foundation
     GIT_REPOSITORY https://github.com/Xnuva-Blockchain-Project/Xnuva-RandomX-Engine.git
@@ -133,10 +123,6 @@ if(XNUVA_ENABLE_RANDOMX)
     crypto/pow/randomx.cpp
   )
   add_library(xnuva::randomx_adapter ALIAS xnuva_randomx_adapter)
-  add_library(tao_randomx ALIAS xnuva_randomx_adapter)
-  if(XNUVA_LEGACY_ARCHIVE_NAMES)
-    set_target_properties(xnuva_randomx_adapter PROPERTIES OUTPUT_NAME tao_randomx)
-  endif()
   target_link_libraries(xnuva_randomx_adapter PRIVATE
     core_interface
     xnuva_core_consensus
