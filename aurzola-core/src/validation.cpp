@@ -34,6 +34,9 @@
 #include <kernel/warning.h>
 #include <logging/timer.h>
 #include <node/blockstorage.h>
+#ifdef AURZOLA_ENABLE_QUANTUMSHIELD
+#include <node/profundus_adapter.h>
+#endif
 #include <node/utxo_snapshot.h>
 #include <policy/ephemeral_policy.h>
 #include <policy/policy.h>
@@ -78,6 +81,7 @@
 #include <optional>
 #include <ranges>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <tuple>
 #include <utility>
@@ -2491,6 +2495,28 @@ bool Chainstate::ConnectBlock(const CBlock& block, BlockValidationState& state, 
     if (lab_check && (!fScriptChecks || !(flags & SCRIPT_VERIFY_WITNESS))) {
         return state.Error("profundus-dry-run-script-checks-required");
     }
+#ifdef AURZOLA_ENABLE_QUANTUMSHIELD
+    // Explicit in-memory regtest fixture, not an assigned production rule.
+    // Apply the same check to template validation and actual block connection.
+    // No overlapping dry-run callback or assumed-valid shortcut.
+    std::optional<profundus::core_adapter::CandidateBlockSession> protected_session;
+    std::optional<profundus::core_adapter::CandidateQueue> protected_queue;
+    if (m_chainman.m_options.profundus_regtest_enforcement) {
+        if (lab_check || params.GetChainType() != ChainType::REGTEST ||
+            !fScriptChecks || !(flags & SCRIPT_VERIFY_WITNESS)) {
+            return state.Error("profundus-regtest-enforcement-prerequisite");
+        }
+        if (block.vtx.size() > 1) {
+            try {
+                // Fixed fixture values, not proposed mainnet resource limits.
+                protected_session.emplace(5, 10, profundus::validation::LabEncoding::regtest_v2);
+                protected_queue.emplace(2, 0);
+            } catch (...) {
+                return state.Error("profundus-regtest-local-setup");
+            }
+        }
+    }
+#endif
     const kernel::ChainstateRole role{GetRole()};
     if (script_check_reason != m_last_script_check_reason_logged && role.validated && !role.historical) {
         if (fScriptChecks) {
@@ -2569,6 +2595,20 @@ bool Chainstate::ConnectBlock(const CBlock& block, BlockValidationState& state, 
             break;
         }
 
+#ifdef AURZOLA_ENABLE_QUANTUMSHIELD
+        if (protected_session && !tx.IsCoinBase()) {
+            using D = profundus::core_adapter::CandidateDisposition;
+            const auto outcome = protected_session->CheckNext(
+                tx, view, params.GetConsensus().hashGenesisBlock, true,
+                nullptr, nullptr, &*protected_queue);
+            const auto disposition = profundus::core_adapter::TransportCandidate(outcome.result, state);
+            if (disposition == D::reject_candidate) {
+                state.Invalid(BlockValidationResult::BLOCK_CONSENSUS,
+                              "profundus-regtest-protected-rejected");
+            }
+            if (disposition != D::continue_legacy || !state.IsValid()) break;
+        }
+#endif
         // The explicit research callback operates on the authenticated current
         // view, after native input/lock/sigop checks and before UpdateCoins.
         // Normal block acceptance, mining and mempool never supply it.
@@ -6295,6 +6335,15 @@ ChainstateManager::ChainstateManager(const util::SignalInterrupt& interrupt, Opt
       m_blockman{interrupt, std::move(blockman_options)},
       m_validation_cache{m_options.script_execution_cache_bytes, m_options.signature_cache_bytes}
 {
+    if (m_options.profundus_regtest_enforcement) {
+#ifndef AURZOLA_ENABLE_QUANTUMSHIELD
+        throw std::invalid_argument("Profundus fixture requires Quantum Shield build");
+#else
+        if (m_options.chainparams.GetChainType() != ChainType::REGTEST) {
+            throw std::invalid_argument("Profundus fixture requires regtest");
+        }
+#endif
+    }
 }
 
 ChainstateManager::~ChainstateManager()

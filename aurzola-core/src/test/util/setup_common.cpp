@@ -328,6 +328,12 @@ ChainTestingSetup::ChainTestingSetup(const ChainType chainType, TestOpts opts)
             // Use no worker threads while fuzzing to avoid non-determinism
             .worker_threads_num = EnableFuzzDeterminism() ? 0 : 2,
         };
+        if (opts.profundus_regtest_enforcement) {
+            Assert(params->GetChainType() == ChainType::REGTEST);
+            Assert(opts.coins_db_in_memory && opts.block_tree_db_in_memory);
+            Assert(!m_has_custom_datadir);
+            chainman_opts.profundus_regtest_enforcement = true;
+        }
         if (opts.denzuve_ibd_work_fixture) {
             chainman_opts.minimum_chain_work =
                 arith_uint256{100};

@@ -128,3 +128,23 @@ independent repository qualification or a second currency integration.
 Repository creation remains deferred to the agreed workstation session.
 No live node, core code, dependency pin, activation or monetary changes.
 Identity and production gates remain open.
+
+## F4A–F4B1 — actual protected block connection (development only)
+
+Start from F3Y 5dc1170ce4530cb78798bec1800e80e7cc88d98b; staged exports run 46935085351 passed.
+Reuse the existing candidate block session, provider, authenticated coin
+view, transaction commitments and legacy validation. Add an explicit internal
+regtest fixture option, disabled by default and not exposed via CLI/RPC.
+The test harness requires disposable in-memory databases and no custom
+datadir; non-regtest and disabled-QS builds refuse the option. The fixed
+fixture v2/32 encoding and work values are not production parameters.
+Execute the session inside normal ConnectBlock before coin updates, including
+actual chain connection, preserving legacy script checks. Candidate rejection
+uses native invalid state; local provider failure uses Error and must not mark
+an otherwise valid block failed. The new fixture submits corrupt and valid
+blocks, injects provider failure, checks tip/index/UTXO invariants and retries
+the same block. Existing dry-run and adapter tests retained. CI pending.
+No production activation, witness identifier, fee policy, mempool or wallet
+schema selected. Mainnet history, resource review, independent provider and
+production wallet/mempool/relay integration remain mandatory. Do not enable
+protected receiving or use real funds.

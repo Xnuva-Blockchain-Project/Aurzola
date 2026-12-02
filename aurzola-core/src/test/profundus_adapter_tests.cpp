@@ -953,4 +953,112 @@ BOOST_FIXTURE_TEST_CASE(regtest_block_dry_run, TestChain100Setup)
     }
     BOOST_CHECK(dry_run(mixed,10,false,3).IsValid());
 }
+
+// A separate actual chain-connection check, not another dry run. The
+// fixture opts in before genesis and cannot be selected through daemon/RPC.
+struct ProfundusConnectedSetup : TestChain100Setup {
+    ProfundusConnectedSetup()
+        : TestChain100Setup(ChainType::REGTEST,
+                            TestOpts{.profundus_regtest_enforcement=true}) {}
+};
+
+BOOST_FIXTURE_TEST_CASE(regtest_connected_candidate, ProfundusConnectedSetup)
+{
+    using namespace profundus;
+    struct Secret {
+        std::array<std::uint8_t,32> bytes{};
+        ~Secret(){OPENSSL_cleanse(bytes.data(),bytes.size());}
+    } secret;
+    BOOST_REQUIRE(RAND_priv_bytes(secret.bytes.data(),32)==1);
+    auto& manager=*m_node.chainman;
+    auto& cs=manager.ActiveChainstate();
+    const auto genesis=manager.GetConsensus().hashGenesisBlock;
+    tx::Digest chain{};
+    std::copy(genesis.begin(),genesis.end(),chain.begin());
+    const auto pair=profundus::wallet::generate(chain,secret.bytes);
+    BOOST_REQUIRE(pair.has_value());
+    std::array<std::uint8_t,34> program_bytes{};
+    program_bytes[0]=0x52; program_bytes[1]=32;
+    std::copy(pair->public_pair.commitment.begin(),pair->public_pair.commitment.end(),program_bytes.begin()+2);
+    const CScript program(program_bytes.begin(),program_bytes.end());
+    const CScript destination{OP_TRUE};
+    const auto cb=m_coinbase_txns.front();
+    const CAmount value=cb->vout[0].nValue-2000;
+    BOOST_REQUIRE(value>2000);
+    const auto funding=CreateValidTransaction({cb},{COutPoint(cb->GetHash(),0)},1,
+        {coinbaseKey},{CTxOut{value,program}},std::nullopt,std::nullopt).first;
+    const auto funded=CreateAndProcessBlock({funding},destination);
+    const CTransaction parent(funding);
+    const COutPoint point(parent.GetHash(),0);
+    CMutableTransaction spend;
+    spend.version=2;
+    spend.vin.emplace_back(point);
+    spend.vin[0].nSequence=1;
+    spend.vout.emplace_back(value-1000,destination);
+    tx::Digest raw{},digest{},bound{};
+    const auto parent_hash=parent.GetHash().ToUint256();
+    std::copy(parent_hash.begin(),parent_hash.end(),raw.begin());
+    const std::array inputs{tx::Prevout{raw,0,static_cast<std::uint64_t>(value),program_bytes,1}};
+    const std::array outputs{tx::Output{static_cast<std::uint64_t>(value-1000),
+        tx::Bytes(destination.data(),destination.size())}};
+    BOOST_REQUIRE(tx::transaction_commitment(chain,2,inputs,outputs,0,digest)==tx::Result::ok);
+    BOOST_REQUIRE(tx::spending_commitment(digest,0,1,bound)==tx::Result::ok);
+    const auto witness=profundus::wallet::sign_candidate(chain,pair->public_pair.commitment,
+        bound,secret.bytes,pair->encrypted);
+    BOOST_REQUIRE(witness.has_value());
+    const auto parsed=tx::parse_witness(*witness);
+    BOOST_REQUIRE(parsed.has_value());
+    for(const auto item:{parsed->classical_key,parsed->pq_key,parsed->classical_signature,parsed->pq_signature})
+        spend.vin[0].scriptWitness.stack.emplace_back(item.begin(),item.end());
+    auto corrupt=spend;
+    corrupt.vin[0].scriptWitness.stack[3][0]^=1;
+    const auto invalid=std::make_shared<const CBlock>(CreateBlock({corrupt},destination,cs));
+    const auto valid=std::make_shared<const CBlock>(CreateBlock({spend},destination,cs));
+    BOOST_REQUIRE(invalid->GetHash()!=valid->GetHash());
+    const COutPoint output(CTransaction(spend).GetHash(),0);
+    auto unchanged=[&] {
+        LOCK(cs_main);
+        BOOST_CHECK(cs.m_chain.Tip()->GetBlockHash()==funded.GetHash());
+        BOOST_CHECK(cs.CoinsTip().HaveCoin(point));
+        BOOST_CHECK(!cs.CoinsTip().HaveCoin(output));
+    };
+    unchanged();
+    // ProcessNewBlock's boolean reports processing success, not consensus
+    // acceptance. Verify the actual index and UTXOs instead.
+    (void)manager.ProcessNewBlock(invalid,true,true,nullptr);
+    unchanged();
+    {
+        LOCK(cs_main);
+        const auto* index=manager.m_blockman.LookupBlockIndex(invalid->GetHash());
+        BOOST_REQUIRE(index);
+        BOOST_CHECK((index->nStatus & BLOCK_FAILED_VALID)!=0);
+    }
+#ifdef PROFUNDUS_TEST_QUEUED_IMPORT_FAULT
+    {
+        ImportFaultScope fault;
+        BOOST_CHECK(!manager.ProcessNewBlock(valid,true,true,nullptr));
+        BOOST_CHECK_EQUAL(injected_pq_imports.load(),1U);
+    }
+    unchanged();
+    {
+        LOCK(cs_main);
+        const auto* index=manager.m_blockman.LookupBlockIndex(valid->GetHash());
+        BOOST_REQUIRE(index);
+        BOOST_CHECK((index->nStatus & BLOCK_FAILED_VALID)==0);
+    }
+#endif
+    // Retry the same stored block, not an easier replacement.
+    BOOST_REQUIRE(manager.ProcessNewBlock(valid,true,true,nullptr));
+    {
+        LOCK(cs_main);
+        BOOST_REQUIRE(cs.m_chain.Tip()->GetBlockHash()==valid->GetHash());
+        BOOST_CHECK(!cs.CoinsTip().HaveCoin(point));
+        BOOST_CHECK(cs.CoinsTip().HaveCoin(output));
+        const auto* index=manager.m_blockman.LookupBlockIndex(valid->GetHash());
+        BOOST_REQUIRE(index);
+        BOOST_CHECK(index->IsValid(BLOCK_VALID_SCRIPTS));
+        BOOST_CHECK((index->nStatus & BLOCK_FAILED_VALID)==0);
+    }
+}
+
 BOOST_AUTO_TEST_SUITE_END()

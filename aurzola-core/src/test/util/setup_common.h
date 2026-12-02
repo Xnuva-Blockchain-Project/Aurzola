@@ -64,6 +64,9 @@ struct TestOpts {
 
     // Nonzero synthetic threshold for IBD boundary tests.
     bool denzuve_ibd_work_fixture{false};
+
+    // Explicit fixture-only protected block connection on disposable regtest.
+    bool profundus_regtest_enforcement{false};
 };
 
 /** Basic testing setup.
