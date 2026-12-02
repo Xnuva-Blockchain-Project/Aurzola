@@ -1,0 +1,25 @@
+cmake_minimum_required(VERSION 3.22)
+project(XnuvaAtomicAmount LANGUAGES CXX)
+include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
+include(CTest)
+add_library(AtomicAmount INTERFACE)
+add_library(Xnuva::AtomicAmount ALIAS AtomicAmount)
+target_compile_features(AtomicAmount INTERFACE cxx_std_20)
+target_include_directories(AtomicAmount INTERFACE
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
+if(BUILD_TESTING)
+  add_executable(module_contract tests/contract.cpp)
+  target_link_libraries(module_contract PRIVATE Xnuva::AtomicAmount)
+  add_test(NAME XnuvaAtomicAmount.contract COMMAND module_contract)
+endif()
+set(config_dir "${CMAKE_INSTALL_LIBDIR}/cmake/XnuvaAtomicAmount")
+install(TARGETS AtomicAmount EXPORT XnuvaAtomicAmountTargets)
+install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+install(EXPORT XnuvaAtomicAmountTargets NAMESPACE Xnuva:: DESTINATION "${config_dir}")
+configure_package_config_file(cmake/Config.cmake.in
+  "${CMAKE_CURRENT_BINARY_DIR}/XnuvaAtomicAmountConfig.cmake"
+  INSTALL_DESTINATION "${config_dir}")
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/XnuvaAtomicAmountConfig.cmake" DESTINATION "${config_dir}")
+install(FILES COPYING DESTINATION "${CMAKE_INSTALL_DATADIR}/XnuvaAtomicAmount")

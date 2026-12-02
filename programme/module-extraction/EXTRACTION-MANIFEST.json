@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "component": "Atomic amount arithmetic",
+  "source_baseline": "5bcfe46bee24653d0d379feefb634822fd788f1b",
+  "source_paths": [
+    "aurzola-core/src/consensus/amount_arithmetic.h"
+  ],
+  "qualification_paths": [
+    "programme/qualification/profundus-identity/amount_contract.cpp",
+    "aurzola-core/src/test/amount_tests.cpp"
+  ],
+  "native_adapter_paths": [
+    "aurzola-core/src/consensus/amount.h"
+  ],
+  "dependencies": "C++20 standard library; consumer-supplied transaction amount limits",
+  "status": "staged_unqualified",
+  "repository_creation": "deferred until developer machine session",
+  "requirements": [
+    "Retain independent currency units and issuance schedules",
+    "Preserve attribution and provenance",
+    "Qualify standalone package, downstream import and native amount tests",
+    "Checked arithmetic adoption in validation requires separate consensus review"
+  ]
+}
