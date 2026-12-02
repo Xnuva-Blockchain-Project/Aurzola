@@ -266,6 +266,7 @@ def core_campaign(evidence, args, report):
     flags = ["-DCMAKE_BUILD_TYPE=Release","-DAURZOLA_ENABLE_QUANTUMSHIELD=ON",
              "-DXNUVA_ENABLE_RANDOMX=ON","-DENABLE_IPC=OFF","-DENABLE_WALLET=ON",
              "-DBUILD_TESTS=ON","-DBUILD_DAEMON=ON","-DBUILD_CLI=ON","-DBUILD_BENCH=OFF",
+             "-DBUILD_BITCOIN_BIN=ON","-DBUILD_WALLET_TOOL=ON","-DBUILD_TX=ON","-DBUILD_UTIL=ON",
              "-DWITH_CCACHE=OFF","-DPROFUNDUS_TEST_QUEUED_IMPORT_FAULT=ON",
              "-DBUILD_GUI=" + ("OFF" if args.headless else "ON"),
              "-DBUILD_GUI_TESTS=" + ("OFF" if args.headless else "ON"),
