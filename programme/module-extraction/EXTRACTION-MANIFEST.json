@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "component": "Historical Merkle commitment reduction",
+  "source_baseline": "145c2f6cf9e660f1f683d1090a188055603d6614",
+  "source_paths": [
+    "aurzola-core/src/consensus/merkle_reduction.h"
+  ],
+  "qualification_paths": [
+    "programme/qualification/profundus-identity/merkle_contract.cpp",
+    "aurzola-core/src/test/merkle_tests.cpp"
+  ],
+  "native_adapter_paths": [
+    "aurzola-core/src/consensus/merkle.cpp"
+  ],
+  "dependencies": "C++ standard library; consumer supplies exact pair hashing and hash type.",
+  "status": "staged_unqualified",
+  "repository_creation": "deferred until developer machine session",
+  "requirements": [
+    "Preserve historical hash and leaf order",
+    "Preserve mutation detection before padding",
+    "Retain attribution and historical ambiguity warning",
+    "Qualify standalone and native tests",
+    "Do not use as a new quantum commitment format"
+  ]
+}
