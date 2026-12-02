@@ -7,6 +7,8 @@
 #include <wallet/crypter.h>
 #include <wallet/wallet.h>
 #include <wallet/context.h>
+#include <addresstype.h>
+#include <outputtype.h>
 #include <wallet/profundus_records.h>
 #include <validation.h>
 #include <consensus/consensus.h>
@@ -1026,14 +1028,64 @@ BOOST_FIXTURE_TEST_CASE(regtest_connected_candidate, ProfundusConnectedSetup)
     const CScript program(program_bytes.begin(),program_bytes.end());
     const auto pubkey=coinbaseKey.GetPubKey();
     const CScript destination=CScript{} << std::vector<unsigned char>(pubkey.begin(),pubkey.end()) << OP_CHECKSIG;
+    BOOST_REQUIRE(owner->Unlock(passphrase));
+    const auto legacy_dest=owner->GetNewDestination(OutputType::BECH32,"disposable migration source");
+    BOOST_REQUIRE(legacy_dest);
+    const auto legacy_script=GetScriptForDestination(*legacy_dest);
     const auto cb=m_coinbase_txns.front();
-    const CAmount value=cb->vout[0].nValue-2000;
+    const CAmount legacy_value=cb->vout[0].nValue-2000;
+    const CAmount value=legacy_value-100000;
     BOOST_REQUIRE(value>100000);
     const auto funding=CreateValidTransaction({cb},{COutPoint(cb->GetHash(),0)},1,
-        {coinbaseKey},{CTxOut{value,program}},std::nullopt,std::nullopt).first;
-    const auto funded=CreateAndProcessBlock({funding},destination);
-    const CTransaction parent(funding);
-    const COutPoint point(parent.GetHash(),0);
+        {coinbaseKey},{CTxOut{legacy_value,legacy_script}},std::nullopt,std::nullopt).first;
+    CreateAndProcessBlock({funding},destination);
+    const COutPoint legacy_point(CTransaction(funding).GetHash(),0);
+    CMutableTransaction migration;
+    migration.version=2;
+    migration.vin.emplace_back(legacy_point);
+    migration.vout.emplace_back(value,program);
+    const CTransaction unsigned_migration(migration);
+    const auto migration_approval=wallet_lab::PreviewMigration(manager,*owner,*sidecar,unsigned_migration,pair->commitment);
+    BOOST_REQUIRE(migration_approval);
+    BOOST_CHECK_EQUAL(migration_approval->input_value,legacy_value);
+    BOOST_CHECK_EQUAL(migration_approval->protected_value,value);
+    BOOST_CHECK_EQUAL(migration_approval->fee,100000);
+    BOOST_CHECK(!wallet_lab::SignMigration(manager,*owner,*sidecar,unsigned_migration,*migration_approval,99999));
+    auto redirected=migration;
+    redirected.vout[0].scriptPubKey=destination;
+    BOOST_CHECK(!wallet_lab::SignMigration(manager,*owner,*sidecar,CTransaction(redirected),*migration_approval,100000));
+    BOOST_REQUIRE(owner->Lock());
+    BOOST_CHECK(!wallet_lab::SignMigration(manager,*owner,*sidecar,unsigned_migration,*migration_approval,100000));
+    BOOST_REQUIRE(owner->Unlock(passphrase));
+    const auto signed_migration=wallet_lab::SignMigration(manager,*owner,*sidecar,unsigned_migration,*migration_approval,100000);
+    BOOST_REQUIRE(signed_migration);
+    const auto migration_tx=MakeTransactionRef(*signed_migration);
+    const COutPoint point(migration_tx->GetHash(),0);
+    {
+        LOCK(cs_main);
+        BOOST_CHECK(cs.CoinsTip().HaveCoin(legacy_point));
+        BOOST_CHECK(!cs.CoinsTip().HaveCoin(point));
+        BOOST_CHECK(!m_node.mempool->exists(migration_tx->GetHash()));
+        const auto accepted=manager.ProcessTransaction(migration_tx,false);
+        BOOST_REQUIRE_MESSAGE(accepted.m_result_type==MempoolAcceptResult::ResultType::VALID,accepted.m_state.ToString());
+    }
+    auto snapshot=wallet_lab::InspectProtected(manager,*owner,*sidecar,pair->commitment,{point});
+    BOOST_REQUIRE(snapshot);
+    BOOST_CHECK_EQUAL(snapshot->available_verified,0);
+    BOOST_CHECK_EQUAL(snapshot->pending_incoming,value);
+    BOOST_CHECK(!wallet_lab::PreviewMigration(manager,*owner,*sidecar,unsigned_migration,pair->commitment));
+    const auto funded=CreateAndProcessBlock({*signed_migration},destination);
+    snapshot=wallet_lab::InspectProtected(manager,*owner,*sidecar,pair->commitment,{point,legacy_point});
+    BOOST_REQUIRE(snapshot);
+    BOOST_CHECK_EQUAL(snapshot->available_verified,value);
+    BOOST_CHECK_EQUAL(snapshot->pending_incoming,0);
+    BOOST_CHECK_EQUAL(snapshot->absent_or_unrelated,1U);
+    BOOST_CHECK(!wallet_lab::InspectProtected(manager,*owner,*sidecar,pair->commitment,{point,point}));
+    BOOST_REQUIRE(owner->Lock());
+    snapshot=wallet_lab::InspectProtected(manager,*owner,*sidecar,pair->commitment,{point});
+    BOOST_REQUIRE(snapshot);
+    BOOST_CHECK_EQUAL(snapshot->confirmed_unverified,value);
+    BOOST_CHECK_EQUAL(snapshot->available_verified,0);
     CMutableTransaction spend;
     spend.version=2;
     spend.vin.emplace_back(point);
@@ -1092,6 +1144,12 @@ BOOST_FIXTURE_TEST_CASE(regtest_connected_candidate, ProfundusConnectedSetup)
                               accepted.m_state.ToString());
         BOOST_CHECK(m_node.mempool->exists(valid_tx->GetWitnessHash()));
     }
+    BOOST_REQUIRE(owner->Unlock(passphrase));
+    snapshot=wallet_lab::InspectProtected(manager,*owner,*sidecar,pair->commitment,{point});
+    BOOST_REQUIRE(snapshot);
+    BOOST_CHECK_EQUAL(snapshot->confirmed_reserved,value);
+    BOOST_CHECK_EQUAL(snapshot->available_verified,0);
+    BOOST_REQUIRE(owner->Lock());
     node::BlockAssembler::Options options;
     options.coinbase_output_script=destination;
     options.include_dummy_extranonce=true;
@@ -1146,6 +1204,13 @@ BOOST_FIXTURE_TEST_CASE(regtest_connected_candidate, ProfundusConnectedSetup)
         BOOST_CHECK(index->IsValid(BLOCK_VALID_SCRIPTS));
         BOOST_CHECK((index->nStatus & BLOCK_FAILED_VALID)==0);
     }
+    BOOST_REQUIRE(owner->Unlock(passphrase));
+    snapshot=wallet_lab::InspectProtected(manager,*owner,*sidecar,pair->commitment,{point,output});
+    BOOST_REQUIRE(snapshot);
+    BOOST_CHECK_EQUAL(snapshot->available_verified,0);
+    BOOST_CHECK_EQUAL(snapshot->confirmed_reserved,0);
+    BOOST_CHECK_EQUAL(snapshot->absent_or_unrelated,2U);
+    BOOST_REQUIRE(owner->Lock());
 }
 
 BOOST_AUTO_TEST_SUITE_END()
