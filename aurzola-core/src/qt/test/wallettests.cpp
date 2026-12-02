@@ -300,6 +300,22 @@ void TestGUI(interfaces::Node& node, const std::shared_ptr<CWallet>& wallet)
 
     // Check current balance on OverviewPage
     OverviewPage overviewPage(platformStyle.get());
+    auto* shield_status = overviewPage.findChild<QLabel*>("labelQuantumShieldStatus");
+    auto* shield_refresh = overviewPage.findChild<QPushButton*>("refreshQuantumShieldStatus");
+    QVERIFY(shield_status);
+    QVERIFY(shield_refresh);
+    const auto unavailable = OverviewPage::tr("Quantum Shield: status unavailable. Protection is not verified.");
+    const auto inactive = OverviewPage::tr("Quantum Shield: production protection inactive. Existing holdings are not automatically protected.");
+    QCOMPARE(shield_status->text(), unavailable);
+    shield_refresh->click();
+    QCOMPARE(shield_status->text(), unavailable);
+    overviewPage.setClientModel(mini_gui.clientModel.get());
+    shield_refresh->click();
+    // The fixture may not have initialised the registered RPC table; either
+    // an inactive production result or an explicitly unavailable result is safe.
+    QVERIFY(shield_status->text() == inactive || shield_status->text() == unavailable);
+    overviewPage.setClientModel(nullptr);
+    QCOMPARE(shield_status->text(), unavailable);
     overviewPage.setWalletModel(&walletModel);
     walletModel.pollBalanceChanged(); // Manual balance polling update
     CompareBalance(walletModel, walletModel.wallet().getBalance(), overviewPage.findChild<QLabel*>("labelBalance"));
