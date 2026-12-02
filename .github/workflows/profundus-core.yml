@@ -173,11 +173,7 @@ jobs:
           for name in tao-randomx-selftest tao-randomx-wrong-seed-test taox-headerssync-regression; do
             test ! -e "/tmp/prf-build/bin/$name"
           done
-          ctest --test-dir /tmp/prf-build -R '^pow_tests
-        run: |
-          ctest --test-dir /tmp/prf-build -R '^(profundus_adapter_tests|profundus\.validation_candidate)$' --verbose --output-on-failure --no-tests=error
-          echo 'Candidate adapter and result transport only; no live consensus qualification.'
- --output-on-failure --no-tests=error
+          ctest --test-dir /tmp/prf-build -R '^pow_tests$' --output-on-failure --no-tests=error
       - name: Execute affected native adapter suite only
         run: |
           ctest --test-dir /tmp/prf-build -R '^(profundus_adapter_tests|profundus\.validation_candidate)$' --verbose --output-on-failure --no-tests=error
