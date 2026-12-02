@@ -1155,6 +1155,66 @@ bool MemPoolAccept::PolicyScriptChecks(const ATMPArgs& args, Workspace& ws)
 
     constexpr script_verify_flags scriptVerifyFlags = STANDARD_SCRIPT_VERIFY_FLAGS;
 
+#ifdef AURZOLA_ENABLE_QUANTUMSHIELD
+    if (m_active_chainstate.m_chainman.m_options.profundus_regtest_enforcement) {
+        using namespace profundus;
+        using D = core_adapter::CandidateDisposition;
+        const auto& manager=m_active_chainstate.m_chainman;
+        if (manager.GetParams().GetChainType()!=ChainType::REGTEST ||
+            !(GetBlockScriptFlags(*m_active_chainstate.m_chain.Tip(),manager) & SCRIPT_VERIFY_WITNESS))
+            return state.Error("profundus-regtest-mempool-prerequisite");
+        auto is_protected=[](const CScript& script) {
+            return validation::protected_script({script.data(),script.size()},
+                                                validation::LabEncoding::regtest_v2);
+        };
+        const bool protected_spend=std::any_of(tx.vin.begin(),tx.vin.end(),
+            [&](const CTxIn& input) { return is_protected(m_view.AccessCoin(input.prevout).out.scriptPubKey); });
+        if (protected_spend) {
+            try {
+                core_adapter::CandidateQueue queue(2,0);
+                const auto outcome=core_adapter::CheckCandidate(tx,m_view,
+                    manager.GetConsensus().hashGenesisBlock,true,
+                    {0,core_adapter::REGTEST_PROTECTED_COST,core_adapter::REGTEST_PROTECTED_LIMIT},
+                    nullptr,nullptr,&queue,validation::LabEncoding::regtest_v2);
+                const auto disposition=core_adapter::TransportCandidate(outcome.result,state);
+                if (disposition==D::defer_local) return false;
+                if (disposition==D::reject_candidate) {
+                    if (outcome.result==validation::Result::over_budget)
+                        return state.Invalid(TxValidationResult::TX_MEMPOOL_POLICY,"profundus-regtest-work-limit");
+                    // Witness-specific rejection must not poison the txid of a corrected witness.
+                    return state.Invalid(TxValidationResult::TX_WITNESS_MUTATED,"profundus-regtest-protected-rejected");
+                }
+                if (outcome.result!=validation::Result::protected_inputs_valid)
+                    return state.Error("profundus-regtest-mempool-inconsistent");
+                auto& data=ws.m_precomputed_txdata;
+                if (!data.m_spent_outputs_ready) {
+                    std::vector<CTxOut> outputs;
+                    outputs.reserve(tx.vin.size());
+                    for (const auto& input:tx.vin) outputs.push_back(m_view.AccessCoin(input.prevout).out);
+                    data.Init(tx,std::move(outputs));
+                }
+                // Only the exact authenticated native fixture program may bypass
+                // the unknown-witness policy bit, and only after hybrid verification.
+                // Do not cache this mixed-flag verdict as a whole script result.
+                for (unsigned i=0;i<tx.vin.size();++i) {
+                    auto flags=scriptVerifyFlags;
+                    if (is_protected(data.m_spent_outputs[i].scriptPubKey))
+                        flags &= ~SCRIPT_VERIFY_DISCOURAGE_UPGRADABLE_WITNESS_PROGRAM;
+                    CScriptCheck check(data.m_spent_outputs[i],tx,GetValidationCache().m_signature_cache,
+                                       i,flags,true,&data);
+                    if (const auto result=check();result.has_value())
+                        return state.Invalid(TxValidationResult::TX_NOT_STANDARD,
+                            strprintf("mempool-script-verify-flag-failed (%s)",ScriptErrorString(result->first)),
+                            result->second);
+                }
+                return true;
+            } catch (...) {
+                return state.Error("profundus-regtest-mempool-local-error");
+            }
+        }
+    }
+#endif
+
     // Check input scripts and signatures.
     // This is done last to help prevent CPU exhaustion denial-of-service attacks.
     if (!CheckInputScripts(tx, state, m_view, scriptVerifyFlags, true, false, ws.m_precomputed_txdata, GetValidationCache())) {
@@ -2509,7 +2569,9 @@ bool Chainstate::ConnectBlock(const CBlock& block, BlockValidationState& state, 
         if (block.vtx.size() > 1) {
             try {
                 // Fixed fixture values, not proposed mainnet resource limits.
-                protected_session.emplace(5, 10, profundus::validation::LabEncoding::regtest_v2);
+                protected_session.emplace(profundus::core_adapter::REGTEST_PROTECTED_COST,
+                    profundus::core_adapter::REGTEST_PROTECTED_LIMIT,
+                    profundus::validation::LabEncoding::regtest_v2);
                 protected_queue.emplace(2, 0);
             } catch (...) {
                 return state.Error("profundus-regtest-local-setup");

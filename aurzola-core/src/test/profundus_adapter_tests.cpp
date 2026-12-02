@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include <node/profundus_adapter.h>
+#include <node/miner.h>
+#include <txmempool.h>
 #include <wallet_keys.hpp>
 #include <wallet/sqlite.h>
 #include <wallet/crypter.h>
@@ -959,7 +961,7 @@ BOOST_FIXTURE_TEST_CASE(regtest_block_dry_run, TestChain100Setup)
 struct ProfundusConnectedSetup : TestChain100Setup {
     ProfundusConnectedSetup()
         : TestChain100Setup(ChainType::REGTEST,
-                            TestOpts{.profundus_regtest_enforcement=true}) {}
+                            TestOpts{.extra_args={"-acceptnonstdtxn=1"},.profundus_regtest_enforcement=true}) {}
 };
 
 BOOST_FIXTURE_TEST_CASE(regtest_connected_candidate, ProfundusConnectedSetup)
@@ -981,10 +983,11 @@ BOOST_FIXTURE_TEST_CASE(regtest_connected_candidate, ProfundusConnectedSetup)
     program_bytes[0]=0x52; program_bytes[1]=32;
     std::copy(pair->public_pair.commitment.begin(),pair->public_pair.commitment.end(),program_bytes.begin()+2);
     const CScript program(program_bytes.begin(),program_bytes.end());
-    const CScript destination{OP_TRUE};
+    const auto pubkey=coinbaseKey.GetPubKey();
+    const CScript destination=CScript{} << std::vector<unsigned char>(pubkey.begin(),pubkey.end()) << OP_CHECKSIG;
     const auto cb=m_coinbase_txns.front();
     const CAmount value=cb->vout[0].nValue-2000;
-    BOOST_REQUIRE(value>2000);
+    BOOST_REQUIRE(value>100000);
     const auto funding=CreateValidTransaction({cb},{COutPoint(cb->GetHash(),0)},1,
         {coinbaseKey},{CTxOut{value,program}},std::nullopt,std::nullopt).first;
     const auto funded=CreateAndProcessBlock({funding},destination);
@@ -994,12 +997,12 @@ BOOST_FIXTURE_TEST_CASE(regtest_connected_candidate, ProfundusConnectedSetup)
     spend.version=2;
     spend.vin.emplace_back(point);
     spend.vin[0].nSequence=1;
-    spend.vout.emplace_back(value-1000,destination);
+    spend.vout.emplace_back(value-100000,destination);
     tx::Digest raw{},digest{},bound{};
     const auto parent_hash=parent.GetHash().ToUint256();
     std::copy(parent_hash.begin(),parent_hash.end(),raw.begin());
     const std::array inputs{tx::Prevout{raw,0,static_cast<std::uint64_t>(value),program_bytes,1}};
-    const std::array outputs{tx::Output{static_cast<std::uint64_t>(value-1000),
+    const std::array outputs{tx::Output{static_cast<std::uint64_t>(value-100000),
         tx::Bytes(destination.data(),destination.size())}};
     BOOST_REQUIRE(tx::transaction_commitment(chain,2,inputs,outputs,0,digest)==tx::Result::ok);
     BOOST_REQUIRE(tx::spending_commitment(digest,0,1,bound)==tx::Result::ok);
@@ -1023,6 +1026,48 @@ BOOST_FIXTURE_TEST_CASE(regtest_connected_candidate, ProfundusConnectedSetup)
         BOOST_CHECK(!cs.CoinsTip().HaveCoin(output));
     };
     unchanged();
+    const auto valid_tx=MakeTransactionRef(spend);
+    const auto invalid_tx=MakeTransactionRef(corrupt);
+    {
+        LOCK(cs_main);
+        const auto rejected=manager.ProcessTransaction(invalid_tx,false);
+        BOOST_CHECK(rejected.m_state.IsInvalid());
+        BOOST_CHECK_EQUAL(rejected.m_state.GetRejectReason(),"profundus-regtest-protected-rejected");
+        BOOST_CHECK(!m_node.mempool->exists(valid_tx->GetHash()));
+#ifdef PROFUNDUS_TEST_QUEUED_IMPORT_FAULT
+        {
+            ImportFaultScope fault;
+            const auto deferred=manager.ProcessTransaction(valid_tx,false);
+            BOOST_CHECK(deferred.m_state.IsError());
+            BOOST_CHECK_EQUAL(injected_pq_imports.load(),1U);
+            BOOST_CHECK(!m_node.mempool->exists(valid_tx->GetHash()));
+        }
+#endif
+        const auto preview=manager.ProcessTransaction(valid_tx,true);
+        BOOST_CHECK(preview.m_result_type==MempoolAcceptResult::ResultType::VALID);
+        BOOST_CHECK(!m_node.mempool->exists(valid_tx->GetHash()));
+        const auto accepted=manager.ProcessTransaction(valid_tx,false);
+        BOOST_REQUIRE_MESSAGE(accepted.m_result_type==MempoolAcceptResult::ResultType::VALID,
+                              accepted.m_state.ToString());
+        BOOST_CHECK(m_node.mempool->exists(valid_tx->GetWitnessHash()));
+    }
+    node::BlockAssembler::Options options;
+    options.coinbase_output_script=destination;
+    options.include_dummy_extranonce=true;
+    const auto mined_template=node::BlockAssembler(cs,m_node.mempool.get(),options).CreateNewBlock();
+    BOOST_REQUIRE(mined_template);
+    BOOST_REQUIRE_EQUAL(mined_template->block.vtx.size(),2U);
+    BOOST_CHECK(mined_template->block.vtx[1]->GetWitnessHash()==valid_tx->GetWitnessHash());
+    // A local provider fault must prevent issuing a protected template,
+    // even if the caller tries to disable ordinary template validation.
+#ifdef PROFUNDUS_TEST_QUEUED_IMPORT_FAULT
+    {
+        ImportFaultScope fault;
+        options.test_block_validity=false;
+        BOOST_CHECK_THROW(node::BlockAssembler(cs,m_node.mempool.get(),options).CreateNewBlock(),std::runtime_error);
+        BOOST_CHECK_EQUAL(injected_pq_imports.load(),1U);
+    }
+#endif
     // ProcessNewBlock's boolean reports processing success, not consensus
     // acceptance. Verify the actual index and UTXOs instead.
     (void)manager.ProcessNewBlock(invalid,true,true,nullptr);
@@ -1054,6 +1099,7 @@ BOOST_FIXTURE_TEST_CASE(regtest_connected_candidate, ProfundusConnectedSetup)
         BOOST_REQUIRE(cs.m_chain.Tip()->GetBlockHash()==valid->GetHash());
         BOOST_CHECK(!cs.CoinsTip().HaveCoin(point));
         BOOST_CHECK(cs.CoinsTip().HaveCoin(output));
+        BOOST_CHECK(!m_node.mempool->exists(valid_tx->GetHash()));
         const auto* index=manager.m_blockman.LookupBlockIndex(valid->GetHash());
         BOOST_REQUIRE(index);
         BOOST_CHECK(index->IsValid(BLOCK_VALID_SCRIPTS));

@@ -12,6 +12,9 @@ namespace profundus::core_adapter {
 // a laboratory scheduling bound, not a consensus limit. Each chunk owns
 // its cryptographic contexts for the duration of its work.
 inline constexpr std::size_t MAX_CANDIDATE_CHUNKS=4;
+// Disposable regtest fixture constants only, never mainnet parameters.
+inline constexpr std::uint64_t REGTEST_PROTECTED_COST=5;
+inline constexpr std::uint64_t REGTEST_PROTECTED_LIMIT=10;
 struct CandidateCheckJob {
     const tx::Digest* chain;
     std::span<const validation::VerificationTask> tasks;
