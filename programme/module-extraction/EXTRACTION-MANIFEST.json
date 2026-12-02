@@ -1,12 +1,13 @@
 {
   "schema": 1,
   "component": "PoW compact target and work arithmetic",
-  "source_baseline": "6f12f4c23b24b986b6ea42ee144274a93e168afd",
+  "source_baseline": "38ed2511b4a4575a7ae8b38b1f77d4c3a851235b",
   "source_paths": [
     "aurzola-core/src/consensus/pow/target_work.h"
   ],
   "qualification_paths": [
-    "aurzola-core/src/test/pow_tests.cpp"
+    "aurzola-core/src/test/pow_tests.cpp",
+    "programme/qualification/profundus-identity/target_work_contract.cpp"
   ],
   "native_adapter_paths": [
     "aurzola-core/src/pow.cpp",
@@ -21,5 +22,6 @@
     "Qualify exact native work arithmetic, invalid encodings and limit boundaries",
     "Prepare independent package and downstream contract before pinning",
     "No production activation"
-  ]
+  ],
+  "test_dependencies": "Boost.Multiprecision headers only; no Boost dependency in installed interface"
 }
