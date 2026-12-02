@@ -30,6 +30,8 @@
 #include <chrono>
 #include <cstdlib>
 #include <iostream>
+#include <fstream>
+#include <string_view>
 #include <stdexcept>
 #ifdef PROFUNDUS_TEST_QUEUED_IMPORT_FAULT
 #include <atomic>
@@ -1370,6 +1372,124 @@ BOOST_FIXTURE_TEST_CASE(regtest_connected_candidate, ProfundusConnectedSetup)
     BOOST_CHECK_EQUAL(snapshot->absent_or_unrelated,2U);
     BOOST_CHECK_EQUAL(ShieldStatus(m_node)["bestblockhash"].get_str(),valid->GetHash().GetHex());
     BOOST_REQUIRE(owner->Lock());
+}
+
+// F4E3: the CI harness runs this case in two separate executable invocations.
+// Only encrypted databases and the public commitment cross the process boundary.
+// This qualifies key recovery, not persistence of the original blockchain.
+BOOST_FIXTURE_TEST_CASE(regtest_cross_process_wallet_backup, ProfundusConnectedSetup)
+{
+    using namespace profundus;
+    const char* phase=std::getenv("PROFUNDUS_BACKUP_PHASE");
+    if(!phase) return; // normal native suite; explicit two-phase CI below
+    const char* root_arg=std::getenv("PROFUNDUS_BACKUP_ROOT");
+    BOOST_REQUIRE(root_arg && *root_arg);
+    const fs::path root=fs::PathFromString(root_arg);
+    BOOST_REQUIRE(root.is_absolute() && fs::is_directory(root));
+    const auto external=root/"fixture-backup";
+    auto& manager=*m_node.chainman;
+    ::wallet::WalletContext context;
+    context.args=&m_args;
+    m_args.ForceSetArg("-keypool","2");
+    const SecureString password{"disposable cross-process fixture passphrase"};
+    const auto wallet_dir=m_path_root/"cross-process-wallet";
+    const auto sidecar_dir=m_path_root/"cross-process-sidecar";
+    BOOST_REQUIRE(fs::create_directory(wallet_dir));
+    BOOST_REQUIRE(fs::create_directory(sidecar_dir));
+    ::wallet::DatabaseOptions options;
+    options.require_format=::wallet::DatabaseFormat::SQLITE;
+    options.use_unsafe_sync=false;
+    ::wallet::DatabaseStatus status{};
+    bilingual_str error;
+    std::vector<bilingual_str> warnings;
+    auto open=[&](const fs::path& dir) {
+        auto db=::wallet::MakeSQLiteDatabase(dir,options,status,error);
+        BOOST_REQUIRE(db && status==::wallet::DatabaseStatus::SUCCESS);
+        return db;
+    };
+    if(std::string_view(phase)=="write") {
+        BOOST_REQUIRE(fs::create_directory(external));
+        options.require_create=true;
+        auto owner=::wallet::CWallet::CreateNew(context,"cross-process-source",open(wallet_dir),
+            ::wallet::WALLET_FLAG_DESCRIPTORS,error,warnings);
+        BOOST_REQUIRE(owner);
+        auto sidecar=open(sidecar_dir);
+        BOOST_REQUIRE(owner->EncryptWallet(password));
+        BOOST_REQUIRE(owner->Unlock(password));
+        const auto pair=wallet_lab::CreateWalletRecord(manager,*owner,*sidecar);
+        BOOST_REQUIRE(pair);
+        BOOST_REQUIRE(owner->Lock());
+        BOOST_REQUIRE(owner->GetDatabase().Backup(fs::PathToString(external/"owner.sqlite")));
+        BOOST_REQUIRE(sidecar->Backup(fs::PathToString(external/"sidecar.sqlite")));
+        {
+            std::ofstream file((external/"commitment.bin").std_path(),std::ios::binary);
+            file.write(reinterpret_cast<const char*>(pair->commitment.data()),pair->commitment.size());
+            file.close();
+            BOOST_REQUIRE(file.good());
+        }
+        BOOST_TEST_MESSAGE("F4E3 writer: encrypted backup pair and public commitment created");
+        return;
+    }
+    BOOST_REQUIRE(std::string_view(phase)=="read");
+    tx::Digest commitment{};
+    {
+        std::ifstream file((external/"commitment.bin").std_path(),std::ios::binary);
+        file.read(reinterpret_cast<char*>(commitment.data()),commitment.size());
+        BOOST_REQUIRE(file.good());
+        BOOST_REQUIRE(file.peek()==std::char_traits<char>::eof());
+    }
+    BOOST_REQUIRE(fs::copy_file(external/"owner.sqlite",::wallet::SQLiteDataFile(wallet_dir),fs::copy_options::none));
+    BOOST_REQUIRE(fs::copy_file(external/"sidecar.sqlite",::wallet::SQLiteDataFile(sidecar_dir),fs::copy_options::none));
+    options.require_create=false;
+    options.require_existing=true;
+    auto owner=::wallet::CWallet::LoadExisting(context,"cross-process-restore",open(wallet_dir),error,warnings);
+    BOOST_REQUIRE(owner);
+    auto sidecar=open(sidecar_dir);
+    BOOST_CHECK(owner->IsLocked());
+    BOOST_CHECK(!owner->Unlock(SecureString{"incorrect fixture passphrase"}));
+    BOOST_REQUIRE(owner->Unlock(password));
+    // Fund the recovered commitment on the new disposable native chain.
+    // The writer's chain state is deliberately not reused.
+    std::array<std::uint8_t,34> program_bytes{};
+    program_bytes[0]=0x52; program_bytes[1]=32;
+    std::copy(commitment.begin(),commitment.end(),program_bytes.begin()+2);
+    const CScript program(program_bytes.begin(),program_bytes.end());
+    const auto pubkey=coinbaseKey.GetPubKey();
+    const CScript destination=CScript{} << std::vector<unsigned char>(pubkey.begin(),pubkey.end()) << OP_CHECKSIG;
+    const auto cb=m_coinbase_txns.front();
+    const CAmount value=cb->vout[0].nValue-2000;
+    BOOST_REQUIRE(value>100000);
+    const auto funding=CreateValidTransaction({cb},{COutPoint(cb->GetHash(),0)},1,
+        {coinbaseKey},{CTxOut{value,program}},std::nullopt,std::nullopt).first;
+    CreateAndProcessBlock({funding},destination);
+    const COutPoint point(CTransaction(funding).GetHash(),0);
+    const auto recovered=wallet_lab::InspectProtected(manager,*owner,*sidecar,commitment,{point});
+    BOOST_REQUIRE(recovered);
+    BOOST_CHECK_EQUAL(recovered->available_verified,value);
+    CMutableTransaction spend;
+    spend.version=2;
+    spend.vin.emplace_back(point);
+    spend.vout.emplace_back(value-100000,destination);
+    const CTransaction unsigned_spend(spend);
+    const auto approval=wallet_lab::PreviewWalletSpend(manager,*owner,*sidecar,unsigned_spend,commitment);
+    BOOST_REQUIRE(approval);
+    const auto signed_spend=wallet_lab::SignWalletSpend(manager,*owner,*sidecar,unsigned_spend,*approval,100000);
+    BOOST_REQUIRE(signed_spend);
+    {
+        LOCK(cs_main);
+        const auto submitted=manager.ProcessTransaction(MakeTransactionRef(*signed_spend),false);
+        BOOST_REQUIRE_MESSAGE(submitted.m_result_type==MempoolAcceptResult::ResultType::VALID,submitted.m_state.ToString());
+    }
+    const auto mined=CreateAndProcessBlock({*signed_spend},destination);
+    {
+        LOCK(cs_main);
+        auto& cs=manager.ActiveChainstate();
+        BOOST_CHECK(cs.m_chain.Tip()->GetBlockHash()==mined.GetHash());
+        BOOST_CHECK(!cs.CoinsTip().HaveCoin(point));
+        BOOST_CHECK(cs.CoinsTip().HaveCoin(COutPoint(CTransaction(*signed_spend).GetHash(),0)));
+    }
+    BOOST_REQUIRE(owner->Lock());
+    BOOST_TEST_MESSAGE("F4E3 reader: independent process restored keys and mined protected spend");
 }
 
 BOOST_AUTO_TEST_SUITE_END()
