@@ -5,7 +5,10 @@ No RPC transport, signing, activation, balance or custody operations. This
 adapter deliberately cannot assert production protection: the current v1
 candidate contract has no qualified production-active interpretation.
 """
+import argparse
 import json
+import pathlib
+import subprocess
 import re
 import sys
 import unittest
@@ -87,6 +90,69 @@ def project_operator_status(raw, *, role, expected_chain, expected_height,
             "bestblockhash": expected_tip}
 
 
+# Pinned from the candidate's mainnet chainparams.cpp. Do not infer identity
+# from a display name, height, or the Quantum Shield response itself.
+AURZOLA_MAIN_GENESIS = "3371d05fac15f3aa5ceb494538e736ea3b9fcb5c78613ef57c0abe3205ac44a3"
+
+def observe_aurzola_status(rpc, role):
+    """Acquire one read-only observation from a trusted local CLI transport."""
+    unknown = {"state": "unknown", "production_protection_verified": False,
+               "display_only": True}
+    if role not in ("explorer", "treasury"):
+        return unknown
+    try:
+        before = rpc("getblockchaininfo")
+        if not isinstance(before, dict) or before.get("chain") != "main":
+            return unknown
+        if before.get("initialblockdownload") is not False:
+            return unknown
+        genesis = rpc("getblockhash", "0")
+        if genesis != AURZOLA_MAIN_GENESIS:
+            return unknown
+        raw = rpc("getquantumshieldinfo")
+        after = rpc("getblockchaininfo")
+        if not isinstance(after, dict) or after.get("initialblockdownload") is not False:
+            return unknown
+        for field in ("chain", "blocks", "bestblockhash"):
+            if before.get(field) != after.get(field):
+                return unknown
+        if type(before.get("blocks")) is not int or type(after.get("blocks")) is not int:
+            return unknown
+        return project_operator_status(raw, role=role, expected_chain=after["chain"],
+                                       expected_height=after["blocks"],
+                                       expected_tip=after["bestblockhash"],
+                                       source_verified=True)
+    except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
+        return unknown
+
+def local_cli_transport(executable, datadir):
+    """Use only an operator-selected local executable and explicit data directory.
+
+    No shell, credentials on argv, wallet RPC, writes, or remote endpoint flags.
+    Local executable/configuration trust is an operator prerequisite.
+    """
+    executable = pathlib.Path(executable)
+    datadir = pathlib.Path(datadir)
+    if not executable.is_absolute() or not datadir.is_absolute():
+        raise ValueError("absolute executable and datadir paths required")
+    allowed = {("getblockchaininfo",), ("getblockhash", "0"), ("getquantumshieldinfo",)}
+    def call(*args):
+        if args not in allowed:
+            raise ValueError("RPC outside read-only allowlist")
+        result = subprocess.run(
+            [str(executable), "-chain=main", "-datadir=" + str(datadir),
+             "-rpcconnect=127.0.0.1", "-rpcclienttimeout=5", *args],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            timeout=7, check=True, text=True)
+        value = result.stdout.strip()
+        if len(value) > 65536:
+            raise ValueError("oversized RPC response")
+        # aurzola-cli prints scalar hash results without JSON quotes.
+        if args == ("getblockhash", "0") and re.fullmatch(r"[0-9a-f]{64}", value):
+            return value
+        return json.loads(value)
+    return call
+
 class StatusContract(unittest.TestCase):
     def setUp(self):
         self.raw = dict.fromkeys(BOOL_FIELDS, False)
@@ -154,6 +220,38 @@ class StatusContract(unittest.TestCase):
                 self.assertEqual(project_operator_status(None, role=role, **context)["state"], "unknown")
         self.assertEqual(project_operator_status(self.raw, role="payment", **context)["state"], "unknown")
 
+    def test_read_only_node_observation(self):
+        info = {"chain": "main", "blocks": 14218, "bestblockhash": "1"*64,
+                "initialblockdownload": False}
+        def run(role="explorer", first=info, genesis=AURZOLA_MAIN_GENESIS,
+                raw=None, last=info):
+            values = iter((first, genesis, self.raw if raw is None else raw, last))
+            calls = []
+            def rpc(*args):
+                calls.append(args)
+                return next(values)
+            result = observe_aurzola_status(rpc, role)
+            return result, calls
+        for role in ("explorer", "treasury"):
+            result, calls = run(role)
+            self.assertEqual(result["state"], "production_inactive")
+            self.assertEqual(calls, [("getblockchaininfo",), ("getblockhash", "0"),
+                                     ("getquantumshieldinfo",), ("getblockchaininfo",)])
+        for changes in ({"genesis": "0"*64}, {"first": dict(info, initialblockdownload=True)},
+                        {"last": dict(info, blocks=14217)},
+                        {"last": dict(info, bestblockhash="2"*64)},
+                        {"last": dict(info, initialblockdownload=True)},
+                        {"raw": {}}, {"role": "payment"}):
+            self.assertEqual(run(**changes)[0]["state"], "unknown")
+        def broken(*args):
+            raise subprocess.TimeoutExpired("cli", 7)
+        self.assertEqual(observe_aurzola_status(broken, "explorer")["state"], "unknown")
+        with self.assertRaises(ValueError):
+            local_cli_transport("relative", "/tmp/data")
+        transport = local_cli_transport("/usr/bin/aurzola-cli", "/tmp/data")
+        with self.assertRaises(ValueError):
+            transport("sendtoaddress", "example", "1")
+
     def test_tip_update_and_unknown_extra_field(self):
         first = interpret_status(self.raw)
         self.raw.update(blocks=14217, bestblockhash="2"*64, future_metadata="ignored")
@@ -173,4 +271,15 @@ if __name__ == "__main__":
             result = interpret_status(None)
         print(json.dumps(result, sort_keys=True))
     else:
-        sys.exit("usage: quantumshield_status.py [--self-test]")
+        parser = argparse.ArgumentParser()
+        parser.add_argument("--observe", required=True, choices=("explorer", "treasury"))
+        parser.add_argument("--cli", required=True)
+        parser.add_argument("--datadir", required=True)
+        args = parser.parse_args()
+        try:
+            rpc = local_cli_transport(args.cli, args.datadir)
+            result = observe_aurzola_status(rpc, args.observe)
+        except (OSError, ValueError):
+            result = {"state": "unknown", "production_protection_verified": False,
+                      "display_only": True}
+        print(json.dumps(result, sort_keys=True))
