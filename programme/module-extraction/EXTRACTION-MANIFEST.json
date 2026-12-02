@@ -1,13 +1,15 @@
 {
   "schema": 1,
   "component": "Historical Merkle commitment reduction",
-  "source_baseline": "145c2f6cf9e660f1f683d1090a188055603d6614",
+  "source_baseline": "fd2b9005796c75ec46536b00d652a6715c9dd198",
   "source_paths": [
-    "aurzola-core/src/consensus/merkle_reduction.h"
+    "aurzola-core/src/consensus/merkle_reduction.h",
+    "aurzola-core/src/consensus/merkle_path.h"
   ],
   "qualification_paths": [
     "programme/qualification/profundus-identity/merkle_contract.cpp",
-    "aurzola-core/src/test/merkle_tests.cpp"
+    "aurzola-core/src/test/merkle_tests.cpp",
+    "programme/qualification/profundus-identity/merkle_path_contract.cpp"
   ],
   "native_adapter_paths": [
     "aurzola-core/src/consensus/merkle.cpp"
@@ -20,6 +22,7 @@
     "Preserve mutation detection before padding",
     "Retain attribution and historical ambiguity warning",
     "Qualify standalone and native tests",
-    "Do not use as a new quantum commitment format"
+    "Do not use as a new quantum commitment format",
+    "Preserve historical branch ordering; root reconstruction requires independently authenticated root and leaf count; not full block validation"
   ]
 }
