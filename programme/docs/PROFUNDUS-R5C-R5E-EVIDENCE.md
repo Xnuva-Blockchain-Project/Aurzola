@@ -64,3 +64,23 @@ as not enabled, not qualified. This does not establish transitive dependency
 integrity, second-consumer compatibility or nine independent module exports.
 Fixture qualification pending; no native or release gate closed. F3Q latest
 follow-up dispatch had not yet returned visible evidence at intake.
+
+## F3S — canonical generic RandomX identities (supersedes F3R build-handle disposition)
+
+Owner direction: remove active TAO-era naming in favour of XNUVA commonality.
+The shared RandomX FetchContent key is now xnuva_shared_randomx_foundation;
+old source overrides fail explicitly instead of being silently ignored.
+Use fresh build directories. The three standalone executable/build names
+are xnuva-randomx-selftest, xnuva-randomx-wrong-seed-test and
+xnuva-headerssync-regression. Old diagnostic filenames/targets are removed
+from the active build; update external scripts before using Profundus.
+Header-sync fields, network processing and affected PoW tests use canonical
+neutral headers and namespaces. Existing forwarding headers, old cache
+option and optional archive alias remain transitional source/build
+compatibility only, not active defaults; remaining legacy consumers need
+review before removing these shims. No algorithm, test-vector values,
+consensus parameters, dependency pins, wire format or wallet data changed.
+Static campaign tests cover canonical names and both override cases;
+consolidated native CI builds all three diagnostics and runs pow_tests.
+Long diagnostic execution remains for final integrated qualification.
+Pending CI; no new module or production gate closure. Phoenix untouched.

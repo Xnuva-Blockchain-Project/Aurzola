@@ -8,7 +8,7 @@
 #include <consensus/pow/target_work.h>
 #include <chainparams.h>
 #include <pow.h>
-#include <tao/consensus/pow_algorithm.h>
+#include <consensus/pow/pow_algorithm.h>
 #include <test/util/random.h>
 #include <test/util/common.h>
 #include <test/util/setup_common.h>
@@ -218,8 +218,8 @@ BOOST_AUTO_TEST_CASE(ChainParams_SIGNET_sanity)
 }
 
 
-// TaoX experimental activation policy. This fixture does not enable mainnet.
-BOOST_AUTO_TEST_CASE(taox_randomx_activation_boundary)
+// RandomX activation boundary policy. This fixture does not enable mainnet.
+BOOST_AUTO_TEST_CASE(randomx_activation_boundary)
 {
     auto params = CreateChainParams(*m_node.args, ChainType::MAIN)->GetConsensus();
 
@@ -227,9 +227,9 @@ BOOST_AUTO_TEST_CASE(taox_randomx_activation_boundary)
     BOOST_REQUIRE_EQUAL(params.randomx_activation_height, 19000);
     BOOST_REQUIRE_EQUAL(params.randomx_seed_epoch_length, 2048);
 
-    using taox::consensus::PoWAlgorithm;
-    using taox::consensus::SelectPoWAlgorithm;
-    using taox::consensus::RandomXSeedHeight;
+    using xnuva::consensus_pow::PoWAlgorithm;
+    using xnuva::consensus_pow::SelectPoWAlgorithm;
+    using xnuva::consensus_pow::RandomXSeedHeight;
 
     BOOST_CHECK_EQUAL(params.nRecoveryActivationHeight, 18000);
     BOOST_REQUIRE(SelectPoWAlgorithm(params.nRecoveryActivationHeight, params));
@@ -256,7 +256,7 @@ BOOST_AUTO_TEST_CASE(taox_randomx_activation_boundary)
     BOOST_CHECK_EQUAL(*RandomXSeedHeight(23096, params), 23095);
 }
 
-BOOST_AUTO_TEST_CASE(taox_randomx_difficulty_continuity)
+BOOST_AUTO_TEST_CASE(randomx_difficulty_continuity)
 {
     auto params = CreateChainParams(*m_node.args, ChainType::MAIN)->GetConsensus();
 

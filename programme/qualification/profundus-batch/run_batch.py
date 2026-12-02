@@ -279,11 +279,13 @@ def resolved_modules(build, expected, headless, root=None):
     base = (build/"_deps").resolve()
     if not cache.get("FETCHCONTENT_BASE_DIR") or Path(cache["FETCHCONTENT_BASE_DIR"]).resolve() != base:
         raise RuntimeError("unexpected FetchContent base directory")
-    mapping = {"Xnuva-RandomX-Engine":"taox_shared_randomx_foundation",
+    mapping = {"Xnuva-RandomX-Engine":"xnuva_shared_randomx_foundation",
                "Xnuva-Difficulty-Resilience":"aurzola_shared_resilience",
                "Xnuva-Mining-Module":"aurzola_shared_mining"}
     if set(expected) != set(mapping) | {"Localisation"}:
         raise ValueError("unexpected direct module inventory")
+    if cache.get("FETCHCONTENT_SOURCE_DIR_TAOX_SHARED_RANDOMX_FOUNDATION"):
+        raise RuntimeError("obsolete RandomX source override")
     results = {}
     for name,key in mapping.items():
         if cache.get("FETCHCONTENT_SOURCE_DIR_"+key.upper()):

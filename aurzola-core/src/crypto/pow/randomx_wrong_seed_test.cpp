@@ -1,4 +1,4 @@
-// TaoX isolated wrong-seed RandomX regression fixture.
+// XNUVA isolated wrong-seed RandomX regression fixture.
 // No node execution, RPC, mining or chain modifications.
 
 #include <arith_uint256.h>

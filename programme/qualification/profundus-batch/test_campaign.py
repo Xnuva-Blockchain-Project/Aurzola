@@ -117,7 +117,7 @@ class CampaignTests(unittest.TestCase):
             base=build/"_deps"
             base.mkdir(parents=True)
             expected={}
-            for name,key in (("Xnuva-RandomX-Engine","taox_shared_randomx_foundation"),
+            for name,key in (("Xnuva-RandomX-Engine","xnuva_shared_randomx_foundation"),
                              ("Xnuva-Difficulty-Resilience","aurzola_shared_resilience")):
                 path=base/(key+"-src")
                 path.mkdir()
@@ -135,6 +135,9 @@ class CampaignTests(unittest.TestCase):
             self.assertEqual(result["Xnuva-RandomX-Engine"]["revision"],expected["Xnuva-RandomX-Engine"])
             self.assertEqual(result["Localisation"]["status"],"NOT_ENABLED")
             self.assertEqual(result["Xnuva-Mining-Module"]["status"],"NOT_ENABLED")
+            cache.write_text(good+"FETCHCONTENT_SOURCE_DIR_XNUVA_SHARED_RANDOMX_FOUNDATION:PATH=/tmp/override\n")
+            with self.assertRaises(RuntimeError):
+                resolved_modules(build,expected,True,root)
             cache.write_text(good+"FETCHCONTENT_SOURCE_DIR_TAOX_SHARED_RANDOMX_FOUNDATION:PATH=/tmp/override\n")
             with self.assertRaises(RuntimeError):
                 resolved_modules(build,expected,True,root)
@@ -142,10 +145,27 @@ class CampaignTests(unittest.TestCase):
             wrong=dict(expected, **{"Xnuva-RandomX-Engine":"2"*40})
             with self.assertRaises(RuntimeError):
                 resolved_modules(build,wrong,True,root)
-            path=base/"taox_shared_randomx_foundation-src"
+            path=base/"xnuva_shared_randomx_foundation-src"
             (path/"untracked").write_text("unexpected")
             with self.assertRaises(RuntimeError):
                 verify_checkout(path,expected["Xnuva-RandomX-Engine"])
+
+    def test_canonical_randomx_build_identity(self):
+        core=ROOT/"aurzola-core/src"
+        cmake=(core/"CMakeLists.txt").read_text()
+        self.assertIn("FetchContent_Declare(xnuva_shared_randomx_foundation",cmake)
+        self.assertIn("FetchContent_MakeAvailable(xnuva_shared_randomx_foundation)",cmake)
+        self.assertNotIn("FetchContent_Declare(taox_shared_randomx_foundation",cmake)
+        for canonical,legacy in (("xnuva-randomx-selftest","tao-randomx-selftest"),
+                                 ("xnuva-randomx-wrong-seed-test","tao-randomx-wrong-seed-test"),
+                                 ("xnuva-headerssync-regression","taox-headerssync-regression")):
+            self.assertIn("OUTPUT_NAME "+canonical,cmake)
+            self.assertIn("add_custom_target("+canonical+")",cmake)
+            self.assertNotIn("OUTPUT_NAME "+legacy,cmake)
+        for path in ("headerssync.h","headerssync.cpp","net_processing.cpp","test/pow_tests.cpp"):
+            source=(core/path).read_text()
+            for legacy in ("<tao/","taox::consensus::","m_taox_","taox_randomx_"):
+                self.assertNotIn(legacy,source,path)
 
     def test_streaming_digest(self):
         with tempfile.TemporaryDirectory() as tmp:

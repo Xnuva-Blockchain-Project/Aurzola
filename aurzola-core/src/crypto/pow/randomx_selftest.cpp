@@ -1,5 +1,5 @@
-// XNUVA reference vectors reused independently in the TAO adapter.
-// This is an isolated cryptographic self-test, NOT a TAO consensus test.
+// XNUVA reference vectors for the shared RandomX adapter.
+// This is an isolated cryptographic self-test, NOT a chain consensus test.
 #include <crypto/pow/randomx.h>
 
 #include <primitives/block.h>
@@ -210,7 +210,7 @@ int main()
         }
 
         // A pre-existing XNUVA header fixture tests canonical 80-byte input
-        // and byte-order, but cannot validate TAO hard-fork consensus.
+        // and byte-order, but cannot validate chain-specific activation consensus.
         CBlockHeader header{};
         header.nVersion = 1;
         header.hashPrevBlock.SetNull();
@@ -241,7 +241,7 @@ int main()
         // before constructing the full-memory dataset.
         QualifyCachedHeaderHash(header, seed);
 
-        // FULL-MEMORY TAOX HEADER PARITY
+        // FULL-MEMORY RANDOMX HEADER PARITY
         // Use the existing pinned 80-byte CBlockHeader fixture.
         // This is an offline adapter test, not network qualification.
         const std::span<const unsigned char> seed_bytes{
@@ -269,7 +269,7 @@ int main()
                     full.HashHeaderForWorker(worker, candidate);
 
                 if (actual != expected) {
-                    std::cerr << "FAIL: TaoX full/light mismatch"
+                    std::cerr << "FAIL: RandomX full/light mismatch"
                               << " at nonce " << nonce
                               << " worker " << worker << '\n';
                     return 1;
@@ -278,11 +278,11 @@ int main()
         }
 
         std::cout
-            << "PASS: full-memory TaoX reference hash\n"
+            << "PASS: full-memory RandomX reference hash\n"
             << "PASS: two workers match light-memory hashes"
             << " across four nonces\n";
         std::cout << "PASS: two pinned RandomX v2 reference vectors\n";
-        std::cout << "NOTE: TAO consensus/mining integration NOT tested\n";
+        std::cout << "NOTE: Chain consensus/mining integration NOT tested\n";
         return 0;
     } catch (const std::exception& ex) {
         std::cerr << "FAIL: " << ex.what() << '\n';

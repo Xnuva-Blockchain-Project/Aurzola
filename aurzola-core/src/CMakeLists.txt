@@ -114,13 +114,17 @@ endif()
 set(TAO_ENABLE_RANDOMX "${XNUVA_ENABLE_RANDOMX}")
 if(XNUVA_ENABLE_RANDOMX)
   include(FetchContent)
+  # Refuse an obsolete source override rather than silently ignoring it.
+  if(FETCHCONTENT_SOURCE_DIR_TAOX_SHARED_RANDOMX_FOUNDATION)
+    message(FATAL_ERROR "Use FETCHCONTENT_SOURCE_DIR_XNUVA_SHARED_RANDOMX_FOUNDATION with a fresh build directory.")
+  endif()
   # Keep this exact audited commit until tests justify a controlled update.
-  FetchContent_Declare(taox_shared_randomx_foundation
+  FetchContent_Declare(xnuva_shared_randomx_foundation
     GIT_REPOSITORY https://github.com/Xnuva-Blockchain-Project/Xnuva-RandomX-Engine.git
     GIT_TAG ${XNUVA_RANDOMX_REVISION}
     GIT_SHALLOW FALSE
   )
-  FetchContent_MakeAvailable(taox_shared_randomx_foundation)
+  FetchContent_MakeAvailable(xnuva_shared_randomx_foundation)
   if(NOT TARGET xnuva::randomx_foundation)
     message(FATAL_ERROR "Pinned shared RandomX foundation target unavailable")
   endif()
@@ -149,10 +153,10 @@ if(XNUVA_ENABLE_RANDOMX)
     xnuva_randomx_adapter
     xnuva::randomx_foundation
   )
-  # Preserve historical test filename and command-line build handle.
-  set_target_properties(xnuva_randomx_wrong_seed_test PROPERTIES OUTPUT_NAME tao-randomx-wrong-seed-test)
-  add_custom_target(tao-randomx-wrong-seed-test)
-  add_dependencies(tao-randomx-wrong-seed-test xnuva_randomx_wrong_seed_test)
+  # Canonical currency-neutral diagnostic filename and build handle.
+  set_target_properties(xnuva_randomx_wrong_seed_test PROPERTIES OUTPUT_NAME xnuva-randomx-wrong-seed-test)
+  add_custom_target(xnuva-randomx-wrong-seed-test)
+  add_dependencies(xnuva-randomx-wrong-seed-test xnuva_randomx_wrong_seed_test)
 
   add_executable(xnuva_randomx_selftest
     crypto/pow/randomx_selftest.cpp
@@ -163,10 +167,10 @@ if(XNUVA_ENABLE_RANDOMX)
     xnuva_randomx_adapter
     xnuva::randomx_foundation
   )
-  # Preserve historical test filename and command-line build handle.
-  set_target_properties(xnuva_randomx_selftest PROPERTIES OUTPUT_NAME tao-randomx-selftest)
-  add_custom_target(tao-randomx-selftest)
-  add_dependencies(tao-randomx-selftest xnuva_randomx_selftest)
+  # Canonical currency-neutral diagnostic filename and build handle.
+  set_target_properties(xnuva_randomx_selftest PROPERTIES OUTPUT_NAME xnuva-randomx-selftest)
+  add_custom_target(xnuva-randomx-selftest)
+  add_dependencies(xnuva-randomx-selftest xnuva_randomx_selftest)
   # Hash vectors only. No node, mining RPC, wallet or production PoW path.
 endif()
 
@@ -591,8 +595,8 @@ if(BUILD_DAEMON)
     xnuva_core_node
     $<TARGET_NAME_IF_EXISTS:xnuva_core_wallet>
   )
-  # Preserve historical test filename and command-line build handle.
-  set_target_properties(xnuva_headerssync_regression PROPERTIES OUTPUT_NAME taox-headerssync-regression)
-  add_custom_target(taox-headerssync-regression)
-  add_dependencies(taox-headerssync-regression xnuva_headerssync_regression)
+  # Canonical currency-neutral diagnostic filename and build handle.
+  set_target_properties(xnuva_headerssync_regression PROPERTIES OUTPUT_NAME xnuva-headerssync-regression)
+  add_custom_target(xnuva-headerssync-regression)
+  add_dependencies(xnuva-headerssync-regression xnuva_headerssync_regression)
 endif()

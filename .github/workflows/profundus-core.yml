@@ -163,6 +163,21 @@ jobs:
           cmake -S aurzola-core -B /tmp/prf-build -DCMAKE_BUILD_TYPE=Release -DAURZOLA_ENABLE_QUANTUMSHIELD=ON -DPROFUNDUS_TEST_QUEUED_IMPORT_FAULT=ON -DXNUVA_ENABLE_RANDOMX=ON -DENABLE_IPC=OFF -DENABLE_WALLET=ON -DBUILD_TESTS=ON -DBUILD_GUI=OFF -DWITH_CCACHE=OFF
           grep -Fx 'PROFUNDUS_TEST_QUEUED_IMPORT_FAULT:BOOL=ON' /tmp/prf-build/CMakeCache.txt
           cmake --build /tmp/prf-build --parallel 2 --target test_bitcoin profundus_validation_tests
+      - name: Qualify renamed diagnostic targets and affected PoW suite
+        if: github.ref == 'refs/heads/development/profundus-f3-consolidation'
+        run: |
+          cmake --build /tmp/prf-build --parallel 2 --target xnuva-randomx-selftest xnuva-randomx-wrong-seed-test xnuva-headerssync-regression
+          for name in xnuva-randomx-selftest xnuva-randomx-wrong-seed-test xnuva-headerssync-regression; do
+            test -x "/tmp/prf-build/bin/$name"
+          done
+          for name in tao-randomx-selftest tao-randomx-wrong-seed-test taox-headerssync-regression; do
+            test ! -e "/tmp/prf-build/bin/$name"
+          done
+          ctest --test-dir /tmp/prf-build -R '^pow_tests
+        run: |
+          ctest --test-dir /tmp/prf-build -R '^(profundus_adapter_tests|profundus\.validation_candidate)$' --verbose --output-on-failure --no-tests=error
+          echo 'Candidate adapter and result transport only; no live consensus qualification.'
+ --output-on-failure --no-tests=error
       - name: Execute affected native adapter suite only
         run: |
           ctest --test-dir /tmp/prf-build -R '^(profundus_adapter_tests|profundus\.validation_candidate)$' --verbose --output-on-failure --no-tests=error
