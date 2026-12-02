@@ -135,3 +135,17 @@ only the former. Explicitly recognise both exact literals; require
 both in the inventory, reject unknown names and altered/missing
 entries, and keep non-executing AST parsing. No test exclusion or
 native source changes. Replacement Python-only qualification pending.
+
+## F3Q — operator identity evidence in the integrated campaign
+
+Reuse the final campaign's exact freshly built binaries and existing R5F/R5G
+reference generators. Collect canonical executable inventory, Profundus
+public version, exact binary SHA256, candidate manuals and fully commented
+configuration reference after regression execution. Headless explicitly omits
+GUI; otherwise all seven public roles are required. Bind nested evidence
+hashes in summary.json and fail the campaign on capture failure. The same
+build is reused; no separate compilation or service invocation. Candidate
+manuals still need human review and a separate staged install with INSTALL_MAN
+explicitly enabled. Native runtime service, full identity dispositions and
+ID-01–ID-06 remain open. Fixtures use synthetic executables only; no native
+operator evidence or production release claimed by this commit.

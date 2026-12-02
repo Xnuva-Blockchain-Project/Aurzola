@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from run_batch import (ROOT, functional_inventory, result_summary, ctest_summary,
-                       functional_summary, file_digest)
+                       functional_summary, file_digest, operator_identity)
 
 class CampaignTests(unittest.TestCase):
     def test_actual_runner_inventory(self):
@@ -75,6 +75,37 @@ class CampaignTests(unittest.TestCase):
             self.assertFalse(check([good[0],["b.py --mode","Skipped","0"]])["complete"])
             self.assertFalse(check(good,"Failed")["complete"])
             self.assertFalse(check(good,None)["complete"])
+
+    def test_native_operator_capture_fixture(self):
+        import json
+        core = ROOT/"aurzola-core"
+        identity = json.loads((core/"localisation/identity/aurzola.json").read_text())
+        with tempfile.TemporaryDirectory() as tmp:
+            base=Path(tmp)
+            build=base/"build"
+            bindir=build/"bin"
+            bindir.mkdir(parents=True)
+            for name in identity["executables"].values():
+                p=bindir/name
+                p.write_text('#!/bin/sh\ncase "$1" in\n--version) echo "Aurzola Core version v1.0.0-transition3-dev";;\n--help) echo "-datadir -conf";;\n*) exit 1;;\nesac\n')
+                p.chmod(0o700)
+            evidence=base/"evidence"
+            evidence.mkdir()
+            result=operator_identity(build,evidence,False)
+            self.assertEqual(result["status"],"CAPTURED_REVIEW_REQUIRED")
+            self.assertEqual(len(result["binaries"]),7)
+            self.assertEqual(len(result["files"]),9)
+            for name,digest in result["files"].items():
+                self.assertEqual(file_digest(evidence/name),digest)
+            headless=base/"headless"
+            headless.mkdir()
+            (bindir/identity["executables"]["gui"]).unlink()
+            self.assertEqual(len(operator_identity(build,headless,True)["binaries"]),6)
+            failed=base/"failed"
+            failed.mkdir()
+            (bindir/identity["executables"]["daemon"]).write_text('#!/bin/sh\necho "Aurzola Core version v1.0.0-transition2-dev"\n')
+            with self.assertRaises(ValueError):
+                operator_identity(build,failed,True)
 
     def test_streaming_digest(self):
         with tempfile.TemporaryDirectory() as tmp:

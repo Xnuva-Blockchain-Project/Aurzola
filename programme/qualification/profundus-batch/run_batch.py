@@ -213,6 +213,49 @@ def file_digest(path):
         return digest.hexdigest()
 
 
+def operator_identity(build, evidence, headless, core=None):
+    """Reuse the qualified native build for operator-facing identity evidence."""
+    core = core if core is not None else ROOT / "aurzola-core"
+    manifest = core / "localisation/identity/aurzola.json"
+    identity = json.loads(manifest.read_text(encoding="utf-8"))
+    roles = ["launcher", "daemon", "cli", "wallet", "transaction", "utility"]
+    if not headless:
+        roles.append("gui")
+    names = [identity["executables"][role] for role in roles]
+    if len(names) != len(set(names)):
+        raise ValueError("duplicate operator executable name")
+    bindir = build / "bin"
+    manuals = evidence / "operator-manuals"
+    command = [sys.executable, "-B", str(core/"contrib/devtools/generate-manuals.py"),
+               "--manifest", str(manifest), "--bin-dir", str(bindir),
+               "--output-dir", str(manuals)]
+    for role in roles:
+        command.extend(["--role", role])
+    run(command, evidence/"operator-manuals.log")
+    records = json.loads((manuals/"manual-evidence.json").read_text(encoding="utf-8"))
+    binaries = records["binaries"]
+    if records["status"] != "candidate-review-required" or [r["name"] for r in binaries] != names:
+        raise ValueError("unexpected native manual inventory")
+    for item in binaries:
+        if item["sha256"] != file_digest(bindir/item["name"]):
+            raise ValueError("operator binary changed after manual capture")
+        if "1.0.0-transition3-dev" not in item["version"]:
+            raise ValueError("unexpected Profundus public version: " + item["name"])
+    config = evidence/"aurzola.conf.example"
+    run([sys.executable,"-B",str(core/"contrib/devtools/generate-config-reference.py"),
+         "--daemon",str(bindir/identity["executables"]["daemon"]),
+         "--output",str(config)],evidence/"operator-config.log")
+    if any(not line.startswith("#") for line in config.read_text(encoding="utf-8").splitlines()):
+        raise ValueError("configuration reference contains active settings")
+    if any(item["sha256"] != file_digest(bindir/item["name"]) for item in binaries):
+        raise ValueError("operator binary changed during identity capture")
+    files = [manuals/(name+".1") for name in names] + [manuals/"manual-evidence.json",config]
+    return {"status":"CAPTURED_REVIEW_REQUIRED","roles":roles,
+            "gui_omitted":headless,"binaries":binaries,
+            "files":{str(p.relative_to(evidence)):file_digest(p) for p in files},
+            "scope":"native help/version and candidate reference capture only; no service or install qualification"}
+
+
 def core_campaign(evidence, args, report):
     """Fresh integrated build, all registered CTests, optional extended functional suite."""
     build = evidence / "core-build"
@@ -280,6 +323,13 @@ def core_campaign(evidence, args, report):
         complete = complete and report["functional_results"]["complete"]
     else:
         report["functional_results"] = "NOT_RUN"
+        complete = False
+    # Use the same binaries; no second build. Failure must remain visible
+    # without suppressing the already collected regression evidence.
+    try:
+        report["operator_identity"] = operator_identity(build,evidence,args.headless)
+    except Exception as exc:
+        report["operator_identity"] = {"status":"FAILED","error":str(exc)}
         complete = False
     return complete
 
