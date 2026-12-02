@@ -58,6 +58,35 @@ def interpret_status(raw):
         "provider_available": raw["provider_available"],
     }
 
+def project_operator_status(raw, *, role, expected_chain, expected_height,
+                            expected_tip, source_verified):
+    """Project a fresh, independently matched observation; never authorise funds.
+
+    Caller must authenticate the configured chain/node (including genesis)
+    independently and acquire the expected tip from its current observation.
+    A cached result must not be used as a new observation.
+    """
+    unavailable = {"state": "unknown", "production_protection_verified": False,
+                   "display_only": True}
+    if role not in ("explorer", "treasury") or source_verified is not True:
+        return unavailable
+    if type(expected_height) is not int or expected_height < 0:
+        return unavailable
+    status = interpret_status(raw)
+    if (status["state"] == "unknown" or status.get("chain") != expected_chain
+            or status.get("blocks") != expected_height
+            or status.get("bestblockhash") != expected_tip):
+        return unavailable
+    # The public and treasury views both exclude provider internals, wallet
+    # information and arbitrary RPC notice text. A fixture is never a live
+    # production status, even if supplied by an otherwise trusted test node.
+    if status["state"] != "production_inactive" or expected_chain != "main":
+        return unavailable
+    return {"state": "production_inactive", "production_protection_verified": False,
+            "display_only": True, "chain": expected_chain, "blocks": expected_height,
+            "bestblockhash": expected_tip}
+
+
 class StatusContract(unittest.TestCase):
     def setUp(self):
         self.raw = dict.fromkeys(BOOL_FIELDS, False)
@@ -103,6 +132,27 @@ class StatusContract(unittest.TestCase):
                 self.assertEqual(interpret_status(value)["state"], "unknown")
         for value in (None, [], "error", {"error": "RPC unavailable"}):
             self.assertEqual(interpret_status(value)["state"], "unknown")
+
+    def test_operator_projection(self):
+        context = dict(expected_chain="main", expected_height=14218,
+                       expected_tip="1"*64, source_verified=True)
+        for role in ("explorer", "treasury"):
+            with self.subTest(role=role):
+                result = project_operator_status(self.raw, role=role, **context)
+                self.assertEqual(result["state"], "production_inactive")
+                self.assertTrue(result["display_only"])
+                self.assertFalse(result["production_protection_verified"])
+                self.assertNotIn("provider_available", result)
+                for change in ({"expected_tip": "2"*64}, {"expected_height": 14217},
+                               {"expected_chain": "regtest"}, {"source_verified": False},
+                               {"source_verified": 1}, {"expected_height": True}):
+                    self.assertEqual(project_operator_status(
+                        self.raw, role=role, **dict(context, **change))["state"], "unknown")
+                fixture = dict(self.raw, chain="regtest", fixture_enforcement_enabled=True)
+                self.assertEqual(project_operator_status(
+                    fixture, role=role, **dict(context, expected_chain="regtest"))["state"], "unknown")
+                self.assertEqual(project_operator_status(None, role=role, **context)["state"], "unknown")
+        self.assertEqual(project_operator_status(self.raw, role="payment", **context)["state"], "unknown")
 
     def test_tip_update_and_unknown_extra_field(self):
         first = interpret_status(self.raw)
