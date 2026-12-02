@@ -5,6 +5,8 @@
 #include <wallet_keys.hpp>
 #include <wallet/sqlite.h>
 #include <wallet/crypter.h>
+#include <wallet/wallet.h>
+#include <wallet/context.h>
 #include <wallet/profundus_records.h>
 #include <validation.h>
 #include <consensus/consensus.h>
@@ -967,21 +969,60 @@ struct ProfundusConnectedSetup : TestChain100Setup {
 BOOST_FIXTURE_TEST_CASE(regtest_connected_candidate, ProfundusConnectedSetup)
 {
     using namespace profundus;
-    struct Secret {
-        std::array<std::uint8_t,32> bytes{};
-        ~Secret(){OPENSSL_cleanse(bytes.data(),bytes.size());}
-    } secret;
-    BOOST_REQUIRE(RAND_priv_bytes(secret.bytes.data(),32)==1);
     auto& manager=*m_node.chainman;
     auto& cs=manager.ActiveChainstate();
-    const auto genesis=manager.GetConsensus().hashGenesisBlock;
-    tx::Digest chain{};
-    std::copy(genesis.begin(),genesis.end(),chain.begin());
-    const auto pair=profundus::wallet::generate(chain,secret.bytes);
+    // A detached real descriptor CWallet plus a separate laboratory
+    // sidecar. Both must survive backup and reopening independently.
+    ::wallet::WalletContext context;
+    context.args=&m_args;
+    m_args.ForceSetArg("-keypool","2");
+    const auto wallet_dir=m_path_root/"profundus-native-wallet";
+    const auto sidecar_dir=m_path_root/"profundus-native-sidecar";
+    const auto restored_wallet=m_path_root/"profundus-restored-wallet";
+    const auto restored_sidecar=m_path_root/"profundus-restored-sidecar";
+    for(const auto& dir:{wallet_dir,sidecar_dir,restored_wallet,restored_sidecar})
+        BOOST_REQUIRE(fs::create_directory(dir));
+    ::wallet::DatabaseOptions db_options;
+    db_options.require_format=::wallet::DatabaseFormat::SQLITE;
+    db_options.require_create=true;
+    db_options.use_unsafe_sync=false;
+    ::wallet::DatabaseStatus status{};
+    bilingual_str error;
+    std::vector<bilingual_str> warnings;
+    auto open=[&](const fs::path& dir) {
+        auto db=::wallet::MakeSQLiteDatabase(dir,db_options,status,error);
+        BOOST_REQUIRE(db && status==::wallet::DatabaseStatus::SUCCESS);
+        return db;
+    };
+    auto owner=::wallet::CWallet::CreateNew(context,"profundus-native-fixture",open(wallet_dir),
+        ::wallet::WALLET_FLAG_DESCRIPTORS,error,warnings);
+    BOOST_REQUIRE(owner);
+    auto sidecar=open(sidecar_dir);
+    BOOST_CHECK(!wallet_lab::CreateWalletRecord(manager,*owner,*sidecar));
+    const SecureString passphrase{"disposable native wallet passphrase"};
+    const SecureString wrong_passphrase{"wrong native wallet passphrase"};
+    BOOST_REQUIRE(owner->EncryptWallet(passphrase));
+    BOOST_CHECK(owner->IsLocked());
+    BOOST_CHECK(!wallet_lab::CreateWalletRecord(manager,*owner,*sidecar));
+    BOOST_REQUIRE(owner->Unlock(passphrase));
+    BOOST_CHECK(!wallet_lab::CreateWalletRecord(manager,*owner,owner->GetDatabase()));
+    const auto pair=wallet_lab::CreateWalletRecord(manager,*owner,*sidecar);
     BOOST_REQUIRE(pair.has_value());
+    BOOST_REQUIRE(owner->Lock());
+    BOOST_REQUIRE(owner->GetDatabase().Backup(fs::PathToString(::wallet::SQLiteDataFile(restored_wallet))));
+    BOOST_REQUIRE(sidecar->Backup(fs::PathToString(::wallet::SQLiteDataFile(restored_sidecar))));
+    owner.reset();
+    sidecar.reset();
+    db_options.require_create=false;
+    db_options.require_existing=true;
+    owner=::wallet::CWallet::LoadExisting(context,"profundus-restored-fixture",open(restored_wallet),error,warnings);
+    BOOST_REQUIRE(owner);
+    sidecar=open(restored_sidecar);
+    BOOST_CHECK(owner->IsLocked());
+    BOOST_CHECK(!owner->Unlock(wrong_passphrase));
     std::array<std::uint8_t,34> program_bytes{};
     program_bytes[0]=0x52; program_bytes[1]=32;
-    std::copy(pair->public_pair.commitment.begin(),pair->public_pair.commitment.end(),program_bytes.begin()+2);
+    std::copy(pair->commitment.begin(),pair->commitment.end(),program_bytes.begin()+2);
     const CScript program(program_bytes.begin(),program_bytes.end());
     const auto pubkey=coinbaseKey.GetPubKey();
     const CScript destination=CScript{} << std::vector<unsigned char>(pubkey.begin(),pubkey.end()) << OP_CHECKSIG;
@@ -998,21 +1039,21 @@ BOOST_FIXTURE_TEST_CASE(regtest_connected_candidate, ProfundusConnectedSetup)
     spend.vin.emplace_back(point);
     spend.vin[0].nSequence=1;
     spend.vout.emplace_back(value-100000,destination);
-    tx::Digest raw{},digest{},bound{};
-    const auto parent_hash=parent.GetHash().ToUint256();
-    std::copy(parent_hash.begin(),parent_hash.end(),raw.begin());
-    const std::array inputs{tx::Prevout{raw,0,static_cast<std::uint64_t>(value),program_bytes,1}};
-    const std::array outputs{tx::Output{static_cast<std::uint64_t>(value-100000),
-        tx::Bytes(destination.data(),destination.size())}};
-    BOOST_REQUIRE(tx::transaction_commitment(chain,2,inputs,outputs,0,digest)==tx::Result::ok);
-    BOOST_REQUIRE(tx::spending_commitment(digest,0,1,bound)==tx::Result::ok);
-    const auto witness=profundus::wallet::sign_candidate(chain,pair->public_pair.commitment,
-        bound,secret.bytes,pair->encrypted);
-    BOOST_REQUIRE(witness.has_value());
-    const auto parsed=tx::parse_witness(*witness);
-    BOOST_REQUIRE(parsed.has_value());
-    for(const auto item:{parsed->classical_key,parsed->pq_key,parsed->classical_signature,parsed->pq_signature})
-        spend.vin[0].scriptWitness.stack.emplace_back(item.begin(),item.end());
+    const CTransaction unsigned_spend(spend);
+    BOOST_CHECK(!wallet_lab::PreviewWalletSpend(manager,*owner,*sidecar,unsigned_spend,pair->commitment));
+    BOOST_REQUIRE(owner->Unlock(passphrase));
+    const auto approved=wallet_lab::PreviewWalletSpend(manager,*owner,*sidecar,unsigned_spend,pair->commitment);
+    BOOST_REQUIRE(approved.has_value());
+    BOOST_CHECK_EQUAL(approved->fee,100000);
+    BOOST_CHECK(!wallet_lab::SignWalletSpend(manager,*owner,*sidecar,unsigned_spend,*approved,99999));
+    BOOST_REQUIRE(owner->Lock());
+    BOOST_CHECK(!wallet_lab::SignWalletSpend(manager,*owner,*sidecar,unsigned_spend,*approved,100000));
+    BOOST_REQUIRE(owner->Unlock(passphrase));
+    const auto signed_spend=wallet_lab::SignWalletSpend(manager,*owner,*sidecar,unsigned_spend,*approved,100000);
+    BOOST_REQUIRE(signed_spend.has_value());
+    BOOST_CHECK(unsigned_spend.vin[0].scriptWitness.IsNull());
+    spend=*signed_spend;
+    BOOST_REQUIRE(owner->Lock());
     auto corrupt=spend;
     corrupt.vin[0].scriptWitness.stack[3][0]^=1;
     const auto invalid=std::make_shared<const CBlock>(CreateBlock({corrupt},destination,cs));

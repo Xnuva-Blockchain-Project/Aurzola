@@ -7,12 +7,13 @@
 #include <uint256.h>
 
 class CCoinsViewCache;
+class ChainstateManager;
+namespace wallet { class CWallet; }
 #include <ios>
 #include <utility>
 
 namespace profundus::wallet_lab {
-// Disposable database adapter only. Never attach to a CWallet or a real
-// wallet.dat. This record is deliberately outside production wallet loading,
+// Disposable database adapter only. Never write to a real wallet.dat. This record is deliberately outside production wallet loading,
 // feature flags, address generation and migration. No KDF or key source
 // is selected here; the caller supplies a dedicated authenticated key.
 using RecordKey = std::pair<std::string,std::pair<tx::Digest,tx::Digest>>;
@@ -69,4 +70,17 @@ struct SpendPreview {
     ::wallet::DatabaseBatch& batch,const CTransaction& unsigned_tx,
     const CCoinsViewCache& coins,const uint256& genesis,int spend_height,
     const SpendPreview& approved,CAmount max_fee,tx::Bytes wrapping_key) noexcept;
+
+// Native encrypted-wallet bridge for the explicit disposable regtest
+// fixture. Sidecar must be separate from the detached fixture CWallet DB.
+// No address generation, automatic migration, balance registration,
+// production key format, RPC or broadcasting.
+[[nodiscard]] std::optional<wallet::PublicPair> CreateWalletRecord(
+    ChainstateManager& manager,::wallet::CWallet& owner,::wallet::WalletDatabase& sidecar) noexcept;
+[[nodiscard]] std::optional<SpendPreview> PreviewWalletSpend(
+    ChainstateManager& manager,::wallet::CWallet& owner,::wallet::WalletDatabase& sidecar,
+    const CTransaction& unsigned_tx,const tx::Digest& commitment) noexcept;
+[[nodiscard]] std::optional<CMutableTransaction> SignWalletSpend(
+    ChainstateManager& manager,::wallet::CWallet& owner,::wallet::WalletDatabase& sidecar,
+    const CTransaction& unsigned_tx,const SpendPreview& approved,CAmount max_fee) noexcept;
 }

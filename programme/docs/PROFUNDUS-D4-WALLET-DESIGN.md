@@ -202,3 +202,7 @@ candidate validator checks the returned witness. No new module,
 network parameters, real wallet or broadcast path. Native script,
 sequence/locktime, fee policy, actual CWallet lock and independent
 approval integration remain required. Targeted CI pending.
+
+## F4C1–C2 — actual CWallet unlock and backup integration, isolated fixture
+
+The bridge is linked into the native wallet library but can only operate with the explicit disposable regtest enforcement option and a detached encrypted CWallet with crypted descriptor keys. It never writes its laboratory records to the CWallet database. The separately backed-up sidecar stores independently random per-record wrapping keys encrypted through a domain-separated HMAC-SHA256 key derived from the fixture wallet master key, using native EncryptSecret/DecryptSecret. The inner authenticated envelope verifies both keys; successful CBC padding alone does not establish ownership. This is not a production KDF, wrapper, schema or combined-backup design. Existing native lock, tip, finality, sequence, fee and signed transcript checks are reused. Both backups are required for recovery. The connected fixture now restores both databases, unlocks the real CWallet and signs the actual protected spend through the record adapter, then submits it through the existing native admission and block connection path. No automatic migration or balance registration. Targeted CI pending; production receiving remains disabled.
