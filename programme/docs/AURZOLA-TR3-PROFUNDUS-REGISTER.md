@@ -56,3 +56,39 @@ Golden Standard: real network acceptance, wallet credit and accounting, treasury
 ## Mandatory deep rebranding and commonality gate
 
 Owner approved 2026-12-01. [Acceptance criteria and delivery sequence](PROFUNDUS-IDENTITY-COMMONALITY-GATE.md) are required alongside Quantum Shield, not optional post-release cleanup. All ID-01–ID-06 remain OPEN.
+
+## F3P — release convergence checkpoint (2 December 2026)
+
+Evidence reviewed at corrective source ce208f007423e7e5b3361796c6b9f96e65bb29df.
+F3M–F3O replacement run 46920347221 passed both native architectures
+(x86-64 job 143599731508; ARM64 job 143599730814). Both logs report 206
+checks (77 valid, 122 invalid, 7 malformed), import fault and recovery
+PASS and identical corpus SHA256
+86cec6fc51709d9742819459a88b1a3b8f1d7a27ac164792a2a57ddc6164cfde.
+The original context-schema defect and five unsupported oversized-context
+cases are documented in the crypto contract. Same OpenSSL implementation;
+no independent-provider or production activation claim. Integrated native
+run 46920347284 remains in progress at this checkpoint.
+
+R4G merged core run 46841072774 and GUI run 46841073089 (both localisation
+modes) report successful jobs. This is historical build evidence, not
+final consolidated identity qualification. ID-01–ID-06 remain open.
+R5C–R5E crosswalk records 17 shared modules (8 repositories, 9 staged
+exports); four in-tree QS candidate libraries are subcomponents, not
+additional shared modules. No repository creation or pin changes here.
+
+Convergence priorities, not new features:
+1. Record the exact integrated native result; resolve genuine failures.
+2. Close remaining identity disposition/compatibility and module export
+   evidence; use the existing review queue and GSH/ERH crosswalk.
+3. Obtain actual isolated historical evidence and independently review
+   the protected wire format and resource policy before live integration.
+4. Close native production validation, encrypted wallet/migration, peer
+   fault propagation, and treasury gaps under the existing D3–D7 gates.
+5. Freeze only when implementation is ready; fresh build, isolated T620
+   integrated campaign, authorized activation and Golden Standard real
+   network and sustained operation evidence before production release.
+
+Use this register as the rolling checkpoint. Record exact source/run IDs
+and affected tests, avoid redundant tests and new module proliferation.
+No production code, consensus, activation, Phoenix or release changes.
