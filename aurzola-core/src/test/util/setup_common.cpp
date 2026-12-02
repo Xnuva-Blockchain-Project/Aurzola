@@ -31,8 +31,8 @@
 #include <policy/fees/block_policy_estimator.h>
 #include <pow.h>
 #include <chain.h>
-#include <tao/consensus/pow_algorithm.h>
-#include <tao/crypto/randomx.h>
+#include <consensus/pow/pow_algorithm.h>
+#include <crypto/pow/randomx.h>
 
 #include <iostream>
 #include <limits>
@@ -521,7 +521,7 @@ CBlock TestChain100Setup::CreateBlock(
 
     // Test mining follows the candidate's contextual consensus rules.
     const auto& consensus = m_node.chainman->GetConsensus();
-    taox::consensus::PoWAlgorithm algorithm;
+    xnuva::consensus_pow::PoWAlgorithm algorithm;
     std::optional<uint256> seed;
 
     {
@@ -534,14 +534,14 @@ CBlock TestChain100Setup::CreateBlock(
         const int height = parent->nHeight + 1;
 
         const auto selected =
-            taox::consensus::SelectPoWAlgorithm(height, consensus);
+            xnuva::consensus_pow::SelectPoWAlgorithm(height, consensus);
 
         Assert(selected.has_value());
         algorithm = *selected;
 
-        if (algorithm == taox::consensus::PoWAlgorithm::RandomX) {
+        if (algorithm == xnuva::consensus_pow::PoWAlgorithm::RandomX) {
             const auto seed_height =
-                taox::consensus::RandomXSeedHeight(height, consensus);
+                xnuva::consensus_pow::RandomXSeedHeight(height, consensus);
 
             Assert(seed_height.has_value());
             Assert(*seed_height <= parent->nHeight);
@@ -561,7 +561,7 @@ CBlock TestChain100Setup::CreateBlock(
     // Reset on Scrypt blocks and rebuild on every seed transition.
     static thread_local std::optional<uint256> cached_seed;
     static thread_local
-        std::unique_ptr<tao::experimental::RandomXLightHasher>
+        std::unique_ptr<xnuva::pow::RandomXLightHasher>
             cached_hasher;
 
     if (!seed) {
@@ -576,7 +576,7 @@ CBlock TestChain100Setup::CreateBlock(
         cached_seed.reset();
 
         cached_hasher =
-            std::make_unique<tao::experimental::RandomXLightHasher>(
+            std::make_unique<xnuva::pow::RandomXLightHasher>(
                 std::as_bytes(seed_bytes));
 
         cached_seed = seed;

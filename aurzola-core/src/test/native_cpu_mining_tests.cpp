@@ -5,7 +5,7 @@
 #include <script/script.h>
 #include <pow.h>
 #include <primitives/block.h>
-#include <tao/crypto/randomx.h>
+#include <crypto/pow/randomx.h>
 #include <array>
 #include <stop_token>
 #include <test/util/setup_common.h>
@@ -72,8 +72,8 @@ BOOST_AUTO_TEST_CASE(immediate_stop_and_restart)
 BOOST_AUTO_TEST_CASE(accelerated_harder_target_reference_parity)
 {
     const std::array<std::byte,32> seed{};
-    tao::experimental::RandomXFullHasher full(seed,1,std::stop_token{});
-    tao::experimental::RandomXLightHasher light(seed);
+    xnuva::pow::RandomXFullHasher full(seed,1,std::stop_token{});
+    xnuva::pow::RandomXLightHasher light(seed);
     const auto& consensus=m_node.chainman->GetConsensus();
     CBlockHeader header;
     header.nVersion=1;
