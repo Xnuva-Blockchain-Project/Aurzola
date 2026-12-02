@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "component": "Fee ratio arithmetic",
+  "source_baseline": "87e09a70f61156b60988d5c48387687dc300ff40",
+  "source_paths": [
+    "aurzola-core/src/util/fee_ratio_arithmetic.h"
+  ],
+  "qualification_paths": [
+    "programme/qualification/profundus-identity/fee_ratio_contract.cpp",
+    "aurzola-core/src/test/feefrac_tests.cpp",
+    "aurzola-core/src/test/amount_tests.cpp"
+  ],
+  "native_adapter_paths": [
+    "aurzola-core/src/util/feefrac.h"
+  ],
+  "dependencies": "C++20 standard library; optional native __int128. Positive divisor and representable result are caller preconditions.",
+  "status": "staged_unqualified",
+  "repository_creation": "deferred until developer machine session",
+  "requirements": [
+    "Preserve inherited arithmetic and attribution",
+    "Qualify native and forced-fallback contracts",
+    "Keep fee estimation, serialization and transaction policy in consumer",
+    "Pin reviewed revision after standalone and native tests"
+  ]
+}
