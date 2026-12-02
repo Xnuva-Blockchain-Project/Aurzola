@@ -282,6 +282,11 @@ def resolved_modules(build, expected, headless, root=None):
     mapping = {"Xnuva-RandomX-Engine":"xnuva_shared_randomx_foundation",
                "Xnuva-Difficulty-Resilience":"aurzola_shared_resilience",
                "Xnuva-Mining-Module":"aurzola_shared_mining"}
+    manifest = json.loads((root/"aurzola-core/cmake/ProfundusModulePins.json").read_text(encoding="utf-8"))
+    if manifest["schema"] != 1 or len(manifest["modules"]) != 9:
+        raise ValueError("unexpected Profundus header module inventory")
+    for module in manifest["modules"]:
+        mapping[module["repository"]] = module["key"]
     if set(expected) != set(mapping) | {"Localisation"}:
         raise ValueError("unexpected direct module inventory")
     if cache.get("FETCHCONTENT_SOURCE_DIR_TAOX_SHARED_RANDOMX_FOUNDATION"):

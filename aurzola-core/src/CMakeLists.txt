@@ -10,6 +10,7 @@ configure_file(${PROJECT_SOURCE_DIR}/cmake/xnuva-build-config.h.in xnuva-build-c
 file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/bitcoin-build-config.h"
   CONTENT "#pragma once\n#include <xnuva-build-config.h>\n" @ONLY)
 include_directories(${CMAKE_CURRENT_BINARY_DIR} ${CMAKE_CURRENT_SOURCE_DIR})
+include(${PROJECT_SOURCE_DIR}/cmake/ProfundusSharedHeaders.cmake)
 
 #=============================
 # Subprojects

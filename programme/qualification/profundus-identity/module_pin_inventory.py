@@ -28,6 +28,14 @@ def inventory(root):
         if len(re.findall(pattern, consumers)) != 1:
             raise ValueError("pin consumer missing or ambiguous: " + variable)
         results.append({"module": repo, "revision": matches[0], "evidence": "configured FetchContent pin"})
+    manifest = json.loads((root / "aurzola-core/cmake/ProfundusModulePins.json").read_text(encoding="utf-8"))
+    if manifest["schema"] != 1 or len(manifest["modules"]) != 9:
+        raise ValueError("unexpected Profundus header module inventory")
+    for module in manifest["modules"]:
+        if not re.fullmatch(r"[0-9a-f]{40}", module["revision"]):
+            raise ValueError("invalid header module pin")
+        results.append({"module": module["repository"], "revision": module["revision"],
+                        "evidence": "configured independent header import"})
     link = git(root, "ls-tree", "HEAD", "modules/localisation")
     match = re.fullmatch(r"160000 commit ([0-9a-f]{40})\tmodules/localisation", link)
     if not match:

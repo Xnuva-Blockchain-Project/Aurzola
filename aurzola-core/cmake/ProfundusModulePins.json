@@ -1,0 +1,99 @@
+{
+  "schema": 1,
+  "modules": [
+    {
+      "id": "MOD-09",
+      "repository": "Xnuva-PoW-Consensus-Transition",
+      "revision": "90a7e24085f518e76ca8c81a8f03dd4260b9423c",
+      "tree": "753716a520f3475bef5a2d3e390a2cc852c0631e",
+      "key": "profundus_mod_09",
+      "headers": [
+        "consensus/pow/transition.h"
+      ]
+    },
+    {
+      "id": "MOD-10",
+      "repository": "Xnuva-Contextual-Seed-Tracker",
+      "revision": "354fa5a52b104c15d285661640e40156843299df",
+      "tree": "3a1f750666075086263edeb658d106fb2d1fd174",
+      "key": "profundus_mod_10",
+      "headers": [
+        "consensus/pow/seed_tracker.h"
+      ]
+    },
+    {
+      "id": "MOD-11",
+      "repository": "Xnuva-Difficulty-Retarget-Arithmetic",
+      "revision": "ff8eb84d0fd20b530e46a3ba3daa6b3e355231de",
+      "tree": "fb784f62ff3c7c0bfaec6ae1d27033d50ab8e383",
+      "key": "profundus_mod_11",
+      "headers": [
+        "consensus/pow/retarget_arithmetic.h"
+      ]
+    },
+    {
+      "id": "MOD-12",
+      "repository": "Xnuva-PoW-Target-Chainwork",
+      "revision": "c3b95fd4b83ca7753548ba9e4d702ae5d28c3cf2",
+      "tree": "80ed60dc7b76fa9f039055fe17f8c7db59937d23",
+      "key": "profundus_mod_12",
+      "headers": [
+        "consensus/pow/target_work.h"
+      ]
+    },
+    {
+      "id": "MOD-13",
+      "repository": "Xnuva-Blockchain-Ancestry",
+      "revision": "29d6f59c9948460068421066cd9802359dd5e3d3",
+      "tree": "2f5d06b59afc065a6f1b2e47d4db71f57e8557ee",
+      "key": "profundus_mod_13",
+      "headers": [
+        "chain/ancestry.h"
+      ]
+    },
+    {
+      "id": "MOD-14",
+      "repository": "Xnuva-Atomic-Amount-Arithmetic",
+      "revision": "9383bc0d15608cb4a787a8034db15928ae5be907",
+      "tree": "20d25dd0ed806afcb51a1664eefdd14ebab287aa",
+      "key": "profundus_mod_14",
+      "headers": [
+        "consensus/amount_arithmetic.h",
+        "consensus/amount_decimal.h"
+      ]
+    },
+    {
+      "id": "MOD-15",
+      "repository": "Xnuva-Fee-Ratio-Arithmetic",
+      "revision": "92035486797f1a3a95850db610d45663dc877ee2",
+      "tree": "2a1827f2c8e5a7383809d99ec1331dc1c1ffc141",
+      "key": "profundus_mod_15",
+      "headers": [
+        "util/fee_ratio_arithmetic.h"
+      ]
+    },
+    {
+      "id": "MOD-16",
+      "repository": "Xnuva-Transaction-Structure",
+      "revision": "ffe41e3f192659cba361d9f80c8d5b73f87d85f8",
+      "tree": "62509c5bb130145f4f088fbb39942b1163777592",
+      "key": "profundus_mod_16",
+      "headers": [
+        "consensus/tx_locks.h",
+        "consensus/tx_structure.h",
+        "consensus/tx_value.h"
+      ]
+    },
+    {
+      "id": "MOD-17",
+      "repository": "Xnuva-Merkle-Commitment",
+      "revision": "1ca06017b4e6773e5cd6be22668e4781c8d82c14",
+      "tree": "fe850c42f6df9a43e10a30131215dbe33f7f7f6e",
+      "key": "profundus_mod_17",
+      "headers": [
+        "consensus/merkle_path.h",
+        "consensus/merkle_reduction.h"
+      ]
+    }
+  ]
+}

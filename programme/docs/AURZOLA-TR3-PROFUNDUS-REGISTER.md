@@ -148,3 +148,7 @@ No production activation, witness identifier, fee policy, mempool or wallet
 schema selected. Mainnet history, resource review, independent provider and
 production wallet/mempool/relay integration remain mandatory. Do not enable
 protected receiving or use real funds.
+
+## M04 — Independent module imports (2 December 2026)
+
+MOD-09 through MOD-17 are now independent repositories, with exact published commit and tree pins recorded in `aurzola-core/cmake/ProfundusModulePins.json`. All thirteen native header blobs match the imported package headers. Native CMake targets prefer the independent pinned header sources; local byte-identical mirrors remain for direct-source tooling and fail closed on divergence. No module algorithms or consensus parameters changed. Existing standalone export evidence is retained; only affected integration checks are required. Campaign inventory now records thirteen configured direct dependencies including existing RandomX, resilience, mining and localisation. Build and integration qualification pending CI; no release or activation authorised.

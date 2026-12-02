@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 import csv
 import hashlib
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -117,8 +118,15 @@ class CampaignTests(unittest.TestCase):
             base=build/"_deps"
             base.mkdir(parents=True)
             expected={}
-            for name,key in (("Xnuva-RandomX-Engine","xnuva_shared_randomx_foundation"),
-                             ("Xnuva-Difficulty-Resilience","aurzola_shared_resilience")):
+            manifest = ROOT/"aurzola-core/cmake/ProfundusModulePins.json"
+            fixture_manifest = root/"aurzola-core/cmake/ProfundusModulePins.json"
+            fixture_manifest.parent.mkdir(parents=True)
+            fixture_manifest.write_text(manifest.read_text())
+            modules=json.loads(manifest.read_text())["modules"]
+            pairs=[("Xnuva-RandomX-Engine","xnuva_shared_randomx_foundation"),
+                   ("Xnuva-Difficulty-Resilience","aurzola_shared_resilience")]
+            pairs.extend((m["repository"],m["key"]) for m in modules)
+            for name,key in pairs:
                 path=base/(key+"-src")
                 path.mkdir()
                 git(path,"init","-q")
@@ -133,6 +141,9 @@ class CampaignTests(unittest.TestCase):
             cache.write_text(good)
             result=resolved_modules(build,expected,True,root)
             self.assertEqual(result["Xnuva-RandomX-Engine"]["revision"],expected["Xnuva-RandomX-Engine"])
+            self.assertEqual(len(result),13)
+            for m in modules:
+                self.assertEqual(result[m["repository"]]["revision"],expected[m["repository"]])
             self.assertEqual(result["Localisation"]["status"],"NOT_ENABLED")
             self.assertEqual(result["Xnuva-Mining-Module"]["status"],"NOT_ENABLED")
             cache.write_text(good+"FETCHCONTENT_SOURCE_DIR_XNUVA_SHARED_RANDOMX_FOUNDATION:PATH=/tmp/override\n")
