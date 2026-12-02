@@ -1011,7 +1011,8 @@ BOOST_FIXTURE_TEST_CASE(regtest_connected_candidate, ProfundusConnectedSetup)
     const auto sidecar_dir=m_path_root/"profundus-native-sidecar";
     const auto restored_wallet=m_path_root/"profundus-restored-wallet";
     const auto restored_sidecar=m_path_root/"profundus-restored-sidecar";
-    for(const auto& dir:{wallet_dir,sidecar_dir,restored_wallet,restored_sidecar})
+    const auto damaged_sidecar=m_path_root/"profundus-damaged-sidecar";
+    for(const auto& dir:{wallet_dir,sidecar_dir,restored_wallet,restored_sidecar,damaged_sidecar})
         BOOST_REQUIRE(fs::create_directory(dir));
     ::wallet::DatabaseOptions db_options;
     db_options.require_format=::wallet::DatabaseFormat::SQLITE;
@@ -1042,6 +1043,7 @@ BOOST_FIXTURE_TEST_CASE(regtest_connected_candidate, ProfundusConnectedSetup)
     BOOST_REQUIRE(owner->Lock());
     BOOST_REQUIRE(owner->GetDatabase().Backup(fs::PathToString(::wallet::SQLiteDataFile(restored_wallet))));
     BOOST_REQUIRE(sidecar->Backup(fs::PathToString(::wallet::SQLiteDataFile(restored_sidecar))));
+    BOOST_REQUIRE(sidecar->Backup(fs::PathToString(::wallet::SQLiteDataFile(damaged_sidecar))));
     owner.reset();
     sidecar.reset();
     db_options.require_create=false;
@@ -1133,6 +1135,47 @@ BOOST_FIXTURE_TEST_CASE(regtest_connected_candidate, ProfundusConnectedSetup)
     const auto approved=wallet_lab::PreviewWalletSpend(manager,*owner,*sidecar,unsigned_spend,pair->commitment);
     BOOST_REQUIRE(approved.has_value());
     BOOST_CHECK_EQUAL(approved->fee,100000);
+    // F4E1: deliberately damage only a disposable backup. A confirmed
+    // output must remain observed but never spendable without its envelope.
+    {
+        auto damaged=open(damaged_sidecar);
+        BOOST_CHECK(wallet_lab::PreviewWalletSpend(manager,*owner,*damaged,unsigned_spend,pair->commitment));
+        tx::Digest chain{};
+        const auto& genesis=manager.GetConsensus().hashGenesisBlock;
+        std::copy(genesis.begin(),genesis.end(),chain.begin());
+        {
+            auto batch=damaged->MakeBatch();
+            BOOST_REQUIRE(batch->TxnBegin());
+            BOOST_REQUIRE(batch->Erase(wallet_lab::Key(chain,pair->commitment)));
+            BOOST_REQUIRE(batch->TxnCommit());
+        }
+        const auto unavailable=wallet_lab::InspectProtected(manager,*owner,*damaged,pair->commitment,{point});
+        BOOST_REQUIRE(unavailable);
+        BOOST_CHECK_EQUAL(unavailable->confirmed_unverified,value);
+        BOOST_CHECK_EQUAL(unavailable->available_verified,0);
+        BOOST_CHECK(!wallet_lab::PreviewWalletSpend(manager,*owner,*damaged,unsigned_spend,pair->commitment));
+        BOOST_CHECK(!wallet_lab::SignWalletSpend(manager,*owner,*damaged,unsigned_spend,*approved,100000));
+        BOOST_CHECK(unsigned_spend.vin[0].scriptWitness.IsNull());
+        // The untouched matched backup still recovers the original record.
+        const auto recovered=wallet_lab::PreviewWalletSpend(manager,*owner,*sidecar,unsigned_spend,pair->commitment);
+        BOOST_REQUIRE(recovered);
+        BOOST_CHECK(*recovered==*approved);
+    }
+    // Native passphrase rotation rewraps the same wallet master key.
+    // The matched protected record must remain recoverable, without a
+    // second sidecar encryption format or plaintext export.
+    const SecureString rotated_passphrase{"rotated disposable fixture passphrase"};
+    BOOST_REQUIRE(owner->Lock());
+    BOOST_REQUIRE(owner->ChangeWalletPassphrase(passphrase,rotated_passphrase));
+    BOOST_CHECK(!owner->Unlock(passphrase));
+    BOOST_REQUIRE(owner->Unlock(rotated_passphrase));
+    const auto rotated_preview=wallet_lab::PreviewWalletSpend(manager,*owner,*sidecar,unsigned_spend,pair->commitment);
+    BOOST_REQUIRE(rotated_preview);
+    BOOST_CHECK(*rotated_preview==*approved);
+    BOOST_REQUIRE(owner->Lock());
+    BOOST_REQUIRE(owner->ChangeWalletPassphrase(rotated_passphrase,passphrase));
+    BOOST_CHECK(!owner->Unlock(rotated_passphrase));
+    BOOST_REQUIRE(owner->Unlock(passphrase));
     BOOST_CHECK(!wallet_lab::SignWalletSpend(manager,*owner,*sidecar,unsigned_spend,*approved,99999));
     BOOST_REQUIRE(owner->Lock());
     BOOST_CHECK(!wallet_lab::SignWalletSpend(manager,*owner,*sidecar,unsigned_spend,*approved,100000));
