@@ -1,7 +1,7 @@
 name: Profundus GUI qualification
 on:
   push:
-    branches: [development/aurzola-profundus]
+    branches: [development/aurzola-profundus, development/profundus-f3-consolidation]
     paths: ['aurzola-core/**', 'modules/localisation', '.github/workflows/profundus-gui.yml']
   workflow_dispatch:
 permissions:
@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   gui:
-    if: github.ref == 'refs/heads/development/aurzola-profundus'
+    if: github.ref == 'refs/heads/development/aurzola-profundus' || github.ref == 'refs/heads/development/profundus-f3-consolidation'
     runs-on: ubuntu-24.04
     container: debian:trixie
     timeout-minutes: 60
