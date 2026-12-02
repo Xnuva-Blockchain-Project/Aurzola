@@ -41,3 +41,26 @@ R5E requires the exact integrated core/GUI outcomes, remaining reviewed
 dispositions and Golden Standard evidence. Live Quantum Shield requires
 separate consensus, wallet, network, activation and sustained operation
 qualification. No Phoenix, mainnet, monetary or wallet changes.
+
+## F3R — resolved module evidence and compatibility dispositions
+
+Inspected the active core CMake tree and selected build consumers at
+53ea7f208eb3486be8e1e702fd75fd9c0f71056e. Retain the existing R4D
+FetchContent key taox_shared_randomx_foundation and three historical
+standalone diagnostic filenames/targets as explicit build compatibility
+handles, not currency branding. The TAO_ENABLE_RANDOMX alias retains
+canonical-option precedence. No pin, dependency target, consensus rule
+or runtime name changed. The top-level BitcoinCore CMake project name
+remains open pending full downstream consumer review, not an approved
+blanket exception.
+
+The final campaign now reuses the existing configured pin inventory and
+verifies actual clean, independent Git checkouts for RandomX and Resilience
+before and after compilation. It refuses direct source overrides or an
+unexpected FetchContent base. GUI campaigns explicitly require shared
+Localisation and its exact clean gitlink; initialise that submodule before
+running. Headless runs and disabled experimental native mining are recorded
+as not enabled, not qualified. This does not establish transitive dependency
+integrity, second-consumer compatibility or nine independent module exports.
+Fixture qualification pending; no native or release gate closed. F3Q latest
+follow-up dispatch had not yet returned visible evidence at intake.

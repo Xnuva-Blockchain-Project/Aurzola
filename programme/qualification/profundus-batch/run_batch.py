@@ -256,6 +256,53 @@ def operator_identity(build, evidence, headless, core=None):
             "scope":"native help/version and candidate reference capture only; no service or install qualification"}
 
 
+def verify_checkout(path, expected):
+    """Verify a resolved dependency, not just the configured revision."""
+    path = path.resolve(strict=True)
+    def git(*args):
+        return subprocess.check_output(["git","-C",str(path),*args],text=True).strip()
+    if Path(git("rev-parse","--show-toplevel")).resolve() != path:
+        raise RuntimeError("dependency is not its own checkout: " + str(path))
+    actual = git("rev-parse","HEAD")
+    if actual != expected or git("status","--porcelain","--untracked-files=all","--ignore-submodules=none"):
+        raise RuntimeError("dependency revision or clean-tree mismatch: " + str(path))
+    return {"revision":actual,"path":str(path)}
+
+
+def resolved_modules(build, expected, headless, root=None):
+    root = ROOT if root is None else root
+    cache = {}
+    for line in (build/"CMakeCache.txt").read_text(encoding="utf-8").splitlines():
+        if line and not line.startswith(("#","//")) and "=" in line:
+            key, value = line.split("=",1)
+            cache[key.split(":",1)[0]] = value
+    base = (build/"_deps").resolve()
+    if not cache.get("FETCHCONTENT_BASE_DIR") or Path(cache["FETCHCONTENT_BASE_DIR"]).resolve() != base:
+        raise RuntimeError("unexpected FetchContent base directory")
+    mapping = {"Xnuva-RandomX-Engine":"taox_shared_randomx_foundation",
+               "Xnuva-Difficulty-Resilience":"aurzola_shared_resilience",
+               "Xnuva-Mining-Module":"aurzola_shared_mining"}
+    if set(expected) != set(mapping) | {"Localisation"}:
+        raise ValueError("unexpected direct module inventory")
+    results = {}
+    for name,key in mapping.items():
+        if cache.get("FETCHCONTENT_SOURCE_DIR_"+key.upper()):
+            raise RuntimeError("unreviewed dependency override: "+name)
+        if name == "Xnuva-Mining-Module":
+            if cache.get("AURZOLA_NATIVE_CPU_MINING") != "OFF":
+                raise RuntimeError("unexpected experimental native mining mode")
+            results[name] = {"status":"NOT_ENABLED","configured_pin":expected[name]}
+        else:
+            results[name] = verify_checkout(base/(key+"-src"),expected[name])
+    if headless:
+        results["Localisation"] = {"status":"NOT_ENABLED","configured_pin":expected["Localisation"]}
+    else:
+        if cache.get("XNUVA_SHARED_LOCALISATION") != "ON":
+            raise RuntimeError("shared localisation not enabled")
+        results["Localisation"] = verify_checkout(root/"modules/localisation",expected["Localisation"])
+    return results
+
+
 def core_campaign(evidence, args, report):
     """Fresh integrated build, all registered CTests, optional extended functional suite."""
     build = evidence / "core-build"
@@ -271,6 +318,18 @@ def core_campaign(evidence, args, report):
              "-DBUILD_GUI=" + ("OFF" if args.headless else "ON"),
              "-DBUILD_GUI_TESTS=" + ("OFF" if args.headless else "ON"),
              "-DWITH_QRENCODE=OFF","-DWITH_DBUS=OFF"]
+    flags.append("-DAURZOLA_NATIVE_CPU_MINING=OFF")
+    if not args.headless:
+        flags.append("-DXNUVA_SHARED_LOCALISATION=ON")
+    pin_report = json.loads(run([sys.executable,"-B",str(ROOT/"programme/qualification/profundus-identity/module_pin_inventory.py"),
+                                "--root",str(ROOT)],evidence/"configured-module-pins.json"))
+    if pin_report["commit"] != report["source_commit"]:
+        raise RuntimeError("module inventory source revision differs")
+    expected = {m["module"]:m["revision"] for m in pin_report["modules"]}
+    if len(expected) != len(pin_report["modules"]):
+        raise RuntimeError("duplicate configured module")
+    if not args.headless:
+        verify_checkout(ROOT/"modules/localisation",expected["Localisation"])
     report["core_configure_flags"] = flags
     run(["cmake","-S",str(ROOT/"aurzola-core"),"-B",str(build),*flags],evidence/"core-configure.log")
     cache = (build/"CMakeCache.txt").read_text(encoding="utf-8").splitlines()
@@ -280,9 +339,13 @@ def core_campaign(evidence, args, report):
             continue
         if f"{key}:BOOL={value}" not in cache and f"{key}:INTERNAL={value}" not in cache:
             raise RuntimeError("configured option differs: " + key)
+    report["resolved_modules_before_build"] = resolved_modules(build,expected,args.headless)
     with (evidence/"core-build.log").open("xb") as log:
         subprocess.run(["cmake","--build",str(build),"--parallel",str(args.jobs)],
                        stdout=log,stderr=subprocess.STDOUT,check=True)
+    report["resolved_modules_after_build"] = resolved_modules(build,expected,args.headless)
+    if report["resolved_modules_before_build"] != report["resolved_modules_after_build"]:
+        raise RuntimeError("resolved dependency evidence changed during build")
     inventory = json.loads(run(["ctest","--test-dir",str(build),"--show-only=json-v1"],
                                evidence/"core-inventory.json"))
     names = [item["name"] for item in inventory["tests"]]

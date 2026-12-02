@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from run_batch import (ROOT, functional_inventory, result_summary, ctest_summary,
-                       functional_summary, file_digest, operator_identity)
+                       functional_summary, file_digest, operator_identity, resolved_modules, verify_checkout)
 
 class CampaignTests(unittest.TestCase):
     def test_actual_runner_inventory(self):
@@ -106,6 +106,46 @@ class CampaignTests(unittest.TestCase):
             (bindir/identity["executables"]["daemon"]).write_text('#!/bin/sh\necho "Aurzola Core version v1.0.0-transition2-dev"\n')
             with self.assertRaises(ValueError):
                 operator_identity(build,failed,True)
+
+    def test_resolved_module_pins(self):
+        import subprocess
+        def git(path,*args):
+            return subprocess.check_output(["git","-C",str(path),*args],text=True,stderr=subprocess.STDOUT).strip()
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            build=root/"build"
+            base=build/"_deps"
+            base.mkdir(parents=True)
+            expected={}
+            for name,key in (("Xnuva-RandomX-Engine","taox_shared_randomx_foundation"),
+                             ("Xnuva-Difficulty-Resilience","aurzola_shared_resilience")):
+                path=base/(key+"-src")
+                path.mkdir()
+                git(path,"init","-q")
+                (path/"fixture").write_text("original")
+                git(path,"add","fixture")
+                git(path,"-c","user.name=Fixture","-c","user.email=fixture@example.invalid","commit","-qm","fixture")
+                expected[name]=git(path,"rev-parse","HEAD")
+            expected["Xnuva-Mining-Module"]="0"*40
+            expected["Localisation"]="1"*40
+            cache=build/"CMakeCache.txt"
+            good=f"FETCHCONTENT_BASE_DIR:PATH={base}\nAURZOLA_NATIVE_CPU_MINING:BOOL=OFF\n"
+            cache.write_text(good)
+            result=resolved_modules(build,expected,True,root)
+            self.assertEqual(result["Xnuva-RandomX-Engine"]["revision"],expected["Xnuva-RandomX-Engine"])
+            self.assertEqual(result["Localisation"]["status"],"NOT_ENABLED")
+            self.assertEqual(result["Xnuva-Mining-Module"]["status"],"NOT_ENABLED")
+            cache.write_text(good+"FETCHCONTENT_SOURCE_DIR_TAOX_SHARED_RANDOMX_FOUNDATION:PATH=/tmp/override\n")
+            with self.assertRaises(RuntimeError):
+                resolved_modules(build,expected,True,root)
+            cache.write_text(good)
+            wrong=dict(expected, **{"Xnuva-RandomX-Engine":"2"*40})
+            with self.assertRaises(RuntimeError):
+                resolved_modules(build,wrong,True,root)
+            path=base/"taox_shared_randomx_foundation-src"
+            (path/"untracked").write_text("unexpected")
+            with self.assertRaises(RuntimeError):
+                verify_checkout(path,expected["Xnuva-RandomX-Engine"])
 
     def test_streaming_digest(self):
         with tempfile.TemporaryDirectory() as tmp:
