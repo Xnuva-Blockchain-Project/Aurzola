@@ -203,11 +203,20 @@ bool RecoverWrap(::wallet::DatabaseBatch& batch,const ::wallet::CKeyingMaterial&
     return ::wallet::DecryptSecret(key,record.ciphertext,IV(commitment),wrap) &&
            wrap.size()==32 && Recover(batch,chain,commitment,wrap).has_value();
 }
-std::optional<SpendPreview> CurrentPreview(ChainstateManager& manager,const CTransaction& tx,
-    const tx::Digest& commitment) {
+std::optional<SpendPreview> CurrentPreview(ChainstateManager& manager,::wallet::CWallet& owner,
+    const CTransaction& tx,const tx::Digest& commitment) {
+    AssertLockHeld(cs_main);
+    AssertLockHeld(owner.cs_wallet);
     auto& cs=manager.ActiveChainstate();
     auto* tip=cs.m_chain.Tip();
-    if(!tip || !CheckFinalTxAtTip(*tip,tx)) return std::nullopt;
+    auto* pool=cs.GetMempool();
+    if(!tip || !pool || !CheckFinalTxAtTip(*tip,tx)) return std::nullopt;
+    {
+        LOCK(pool->cs);
+        for(const auto& input:tx.vin)
+            if(owner.IsLockedCoin(input.prevout) || pool->GetConflictTx(input.prevout))
+                return std::nullopt;
+    }
     auto preview=PreviewSpend(tx,cs.CoinsTip(),manager.GetConsensus().hashGenesisBlock,
         tip->nHeight+1,commitment,validation::LabEncoding::regtest_v2);
     if(!preview) return std::nullopt;
@@ -259,7 +268,7 @@ std::optional<SpendPreview> PreviewWalletSpend(ChainstateManager& manager,
             auto batch=sidecar.MakeBatch();
             ::wallet::CKeyingMaterial wrap;
             if(!RecoverWrap(*batch,master,Chain(manager),commitment,wrap)) return false;
-            preview=CurrentPreview(manager,unsigned_tx,commitment);
+            preview=CurrentPreview(manager,owner,unsigned_tx,commitment);
             return preview.has_value();
         });
         return ok?preview:std::nullopt;
@@ -271,7 +280,7 @@ std::optional<CMutableTransaction> SignWalletSpend(ChainstateManager& manager,
     try {
         LOCK2(cs_main,owner.cs_wallet);
         if(!Allowed(manager,owner,sidecar)) return std::nullopt;
-        const auto current=CurrentPreview(manager,unsigned_tx,approved.commitment);
+        const auto current=CurrentPreview(manager,owner,unsigned_tx,approved.commitment);
         if(!current || *current!=approved) return std::nullopt;
         std::optional<CMutableTransaction> result;
         const bool ok=owner.WithEncryptionKey([&](const ::wallet::CKeyingMaterial& master) {

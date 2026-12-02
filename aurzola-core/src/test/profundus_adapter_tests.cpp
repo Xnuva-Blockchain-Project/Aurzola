@@ -9,6 +9,8 @@
 #include <wallet/context.h>
 #include <addresstype.h>
 #include <outputtype.h>
+#include <rpc/server.h>
+#include <univalue.h>
 #include <wallet/profundus_records.h>
 #include <validation.h>
 #include <consensus/consensus.h>
@@ -968,6 +970,33 @@ struct ProfundusConnectedSetup : TestChain100Setup {
                             TestOpts{.extra_args={"-acceptnonstdtxn=1"},.profundus_regtest_enforcement=true}) {}
 };
 
+static UniValue ShieldStatus(node::NodeContext& node)
+{
+    JSONRPCRequest request;
+    request.context=&node;
+    request.strMethod="getquantumshieldinfo";
+    request.params=UniValue(UniValue::VARR);
+    if(RPCIsInWarmup(nullptr)) SetRPCWarmupFinished();
+    return tableRPC.execute(request);
+}
+static void CheckInactiveProduction(const UniValue& status)
+{
+    BOOST_CHECK_EQUAL(status["schema_version"].getInt<int>(),1);
+    BOOST_CHECK_EQUAL(status["status"].get_str(),"not_integrated");
+    BOOST_CHECK_EQUAL(status["activation_status"].get_str(),"not_configured");
+    BOOST_CHECK(status["candidate_native_paths_built"].get_bool());
+    BOOST_CHECK(status["candidate_wallet_built"].get_bool());
+    BOOST_CHECK(!status["consensus_integrated"].get_bool());
+    BOOST_CHECK(!status["protected_receiving_enabled"].get_bool());
+    BOOST_CHECK(!status["protected_spending_enabled"].get_bool());
+    BOOST_CHECK(!status["legacy_outputs_protected"].get_bool());
+}
+BOOST_FIXTURE_TEST_CASE(regtest_ordinary_shield_status, TestingSetup)
+{
+    const auto status=ShieldStatus(m_node);
+    CheckInactiveProduction(status);
+    BOOST_CHECK(!status["fixture_enforcement_enabled"].get_bool());
+}
 BOOST_FIXTURE_TEST_CASE(regtest_connected_candidate, ProfundusConnectedSetup)
 {
     using namespace profundus;
@@ -1075,6 +1104,13 @@ BOOST_FIXTURE_TEST_CASE(regtest_connected_candidate, ProfundusConnectedSetup)
     BOOST_CHECK_EQUAL(snapshot->pending_incoming,value);
     BOOST_CHECK(!wallet_lab::PreviewMigration(manager,*owner,*sidecar,unsigned_migration,pair->commitment));
     const auto funded=CreateAndProcessBlock({*signed_migration},destination);
+    {
+        const auto status=ShieldStatus(m_node);
+        CheckInactiveProduction(status);
+        BOOST_CHECK(status["fixture_enforcement_enabled"].get_bool());
+        BOOST_CHECK_EQUAL(status["chain"].get_str(),"regtest");
+        BOOST_CHECK_EQUAL(status["bestblockhash"].get_str(),funded.GetHash().GetHex());
+    }
     snapshot=wallet_lab::InspectProtected(manager,*owner,*sidecar,pair->commitment,{point,legacy_point});
     BOOST_REQUIRE(snapshot);
     BOOST_CHECK_EQUAL(snapshot->available_verified,value);
@@ -1210,6 +1246,41 @@ BOOST_FIXTURE_TEST_CASE(regtest_connected_candidate, ProfundusConnectedSetup)
     BOOST_CHECK_EQUAL(snapshot->available_verified,0);
     BOOST_CHECK_EQUAL(snapshot->confirmed_reserved,0);
     BOOST_CHECK_EQUAL(snapshot->absent_or_unrelated,2U);
+    // Exercise native disconnect/reconsider, not synthetic coins edits.
+    // Reorg admission may restore a valid transaction to the mempool.
+    CBlockIndex* disconnected;
+    {
+        LOCK(cs_main);
+        disconnected=manager.m_blockman.LookupBlockIndex(valid->GetHash());
+        BOOST_REQUIRE(disconnected);
+    }
+    BlockValidationState reorg_state;
+    BOOST_REQUIRE(cs.InvalidateBlock(reorg_state,disconnected));
+    BOOST_REQUIRE(cs.ActivateBestChain(reorg_state));
+    BOOST_REQUIRE(reorg_state.IsValid());
+    unchanged();
+    snapshot=wallet_lab::InspectProtected(manager,*owner,*sidecar,pair->commitment,{point,output});
+    BOOST_REQUIRE(snapshot);
+    BOOST_CHECK_EQUAL(snapshot->available_verified,0);
+    BOOST_CHECK_EQUAL(snapshot->confirmed_reserved,value);
+    BOOST_CHECK(!wallet_lab::PreviewWalletSpend(manager,*owner,*sidecar,unsigned_spend,pair->commitment));
+    BOOST_CHECK(!wallet_lab::SignWalletSpend(manager,*owner,*sidecar,unsigned_spend,*approved,100000));
+    BOOST_CHECK_EQUAL(ShieldStatus(m_node)["bestblockhash"].get_str(),funded.GetHash().GetHex());
+    {
+        LOCK(cs_main);
+        cs.ResetBlockFailureFlags(disconnected);
+        manager.RecalculateBestHeader();
+    }
+    BlockValidationState reconnect_state;
+    BOOST_REQUIRE(cs.ActivateBestChain(reconnect_state));
+    BOOST_REQUIRE(reconnect_state.IsValid());
+    snapshot=wallet_lab::InspectProtected(manager,*owner,*sidecar,pair->commitment,{point,output});
+    BOOST_REQUIRE(snapshot);
+    BOOST_CHECK(snapshot->tip==valid->GetHash());
+    BOOST_CHECK_EQUAL(snapshot->available_verified,0);
+    BOOST_CHECK_EQUAL(snapshot->confirmed_reserved,0);
+    BOOST_CHECK_EQUAL(snapshot->absent_or_unrelated,2U);
+    BOOST_CHECK_EQUAL(ShieldStatus(m_node)["bestblockhash"].get_str(),valid->GetHash().GetHex());
     BOOST_REQUIRE(owner->Lock());
 }
 
