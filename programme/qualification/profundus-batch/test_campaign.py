@@ -4,9 +4,11 @@ import hashlib
 import json
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 from run_batch import (ROOT, functional_inventory, result_summary, ctest_summary,
-                       functional_summary, file_digest, operator_identity, resolved_modules, verify_checkout)
+                       functional_summary, file_digest, operator_identity, resolved_modules, verify_checkout,
+                       explicit_native_campaign)
 
 class CampaignTests(unittest.TestCase):
     def test_actual_runner_inventory(self):
@@ -200,6 +202,39 @@ class CampaignTests(unittest.TestCase):
                 if pattern.search(line):
                     hits.append(f"{name}:{n}: {line.strip()}")
         self.assertEqual(hits,[],"\n".join(hits))
+
+    def test_explicit_native_campaign(self):
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            evidence = root / "evidence"
+            evidence.mkdir()
+            calls = []
+            def fake(command, **kw):
+                phase = kw["env"].get("PROFUNDUS_BACKUP_PHASE")
+                calls.append((Path(command[0]).name, phase))
+                if phase == "write":
+                    backup = Path(kw["env"]["PROFUNDUS_BACKUP_ROOT"]) / "fixture-backup"
+                    backup.mkdir()
+                    for name in ("owner.sqlite", "sidecar.sqlite"):
+                        (backup / name).write_bytes(b"fixture")
+                    (backup / "commitment.bin").write_bytes(b"x" * 32)
+                    kw["stdout"].write(b"F4E3 writer: encrypted backup pair and public commitment created\n")
+                elif phase == "read":
+                    kw["stdout"].write(b"F4E3 reader: independent process restored keys and mined protected spend\n")
+                return SimpleNamespace(returncode=0)
+            with patch("run_batch.subprocess.run", side_effect=fake):
+                result = explicit_native_campaign(root / "build", evidence,
+                    {"PROFUNDUS_BACKUP_PHASE": "untrusted", "PROFUNDUS_BACKUP_ROOT": "/untrusted"})
+            self.assertTrue(result["complete"])
+            self.assertEqual([phase for _, phase in calls], [None, None, None, "write", "read"])
+            self.assertFalse(list(evidence.glob("disposable-wallet-*")))
+            bad = root / "bad"
+            bad.mkdir()
+            with patch("run_batch.subprocess.run", return_value=SimpleNamespace(returncode=0)):
+                result = explicit_native_campaign(root / "build", bad, {})
+            self.assertFalse(result["complete"])
+            self.assertEqual(result["cases"]["cross-process-reader"]["status"], "BLOCKED")
 
     def test_streaming_digest(self):
         with tempfile.TemporaryDirectory() as tmp:

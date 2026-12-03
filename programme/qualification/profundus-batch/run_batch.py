@@ -12,6 +12,7 @@ from pathlib import Path
 import platform
 import subprocess
 import sys
+import tempfile
 import xml.etree.ElementTree as ET
 
 PIN = "343daac8f3507248311e9344bd7e8ca9e828a794"
@@ -310,6 +311,60 @@ def resolved_modules(build, expected, headless, root=None):
     return results
 
 
+def explicit_native_campaign(build, evidence, env):
+    """Run existing explicit native fixtures from the same integrated build."""
+    result = {}
+    clean_env = dict(env)
+    for key in ("PROFUNDUS_BACKUP_ROOT", "PROFUNDUS_BACKUP_PHASE"):
+        clean_env.pop(key, None)
+
+    def execute(name, command, child_env, timeout, marker=None):
+        log = evidence / (name + ".log")
+        try:
+            with log.open("xb") as out:
+                completed = subprocess.run(command, stdout=out, stderr=subprocess.STDOUT,
+                    env=child_env, timeout=timeout, check=False)
+            if completed.returncode:
+                raise RuntimeError(f"exit {completed.returncode}")
+            if marker is not None:
+                with log.open(encoding="utf-8", errors="replace") as inp:
+                    if not any(marker in line for line in inp):
+                        raise RuntimeError("required execution marker absent")
+            result[name] = {"status": "PASS", "log": log.name}
+            return True
+        except Exception as exc:
+            result[name] = {"status": "FAIL", "log": log.name, "error": str(exc)}
+            return False
+
+    for name in ("xnuva-randomx-selftest", "xnuva-randomx-wrong-seed-test",
+                 "xnuva-headerssync-regression"):
+        execute(name, [str(build / "bin" / name)], clean_env, 900)
+
+    with tempfile.TemporaryDirectory(prefix="disposable-wallet-", dir=evidence) as tmp:
+        root = Path(tmp)
+        fixture_env = dict(clean_env, PROFUNDUS_BACKUP_ROOT=str(root))
+        command = [str(build / "bin/test_bitcoin"),
+            "--run_test=profundus_adapter_tests/regtest_cross_process_wallet_backup",
+            "--catch_system_error=no", "--log_level=message", "--", "DEBUG_LOG_OUT"]
+        writer = execute("cross-process-writer", command,
+            dict(fixture_env, PROFUNDUS_BACKUP_PHASE="write"), 600,
+            "F4E3 writer: encrypted backup pair and public commitment created")
+        backup = root / "fixture-backup"
+        if writer and all((backup / n).is_file() and (backup / n).stat().st_size > 0
+                          for n in ("owner.sqlite", "sidecar.sqlite", "commitment.bin")) and (
+                              backup / "commitment.bin").stat().st_size == 32:
+            execute("cross-process-reader", command,
+                dict(fixture_env, PROFUNDUS_BACKUP_PHASE="read"), 600,
+                "F4E3 reader: independent process restored keys and mined protected spend")
+        else:
+            result["cross-process-reader"] = {"status": "BLOCKED",
+                "error": "writer failed or expected backup pair is incomplete"}
+
+    return {"complete": all(item["status"] == "PASS" for item in result.values()),
+            "cases": result,
+            "scope": "existing offline diagnostics and disposable regtest fixture; not mainnet activation"}
+
+
 def core_campaign(evidence, args, report):
     """Fresh integrated build, all registered CTests, optional extended functional suite."""
     build = evidence / "core-build"
@@ -348,7 +403,8 @@ def core_campaign(evidence, args, report):
             raise RuntimeError("configured option differs: " + key)
     report["resolved_modules_before_build"] = resolved_modules(build,expected,args.headless)
     with (evidence/"core-build.log").open("xb") as log:
-        subprocess.run(["cmake","--build",str(build),"--parallel",str(args.jobs)],
+        subprocess.run(["cmake","--build",str(build),"--parallel",str(args.jobs),
+                        "--target","all","xnuva-headerssync-regression"],
                        stdout=log,stderr=subprocess.STDOUT,check=True)
     report["resolved_modules_after_build"] = resolved_modules(build,expected,args.headless)
     if report["resolved_modules_before_build"] != report["resolved_modules_after_build"]:
@@ -368,6 +424,8 @@ def core_campaign(evidence, args, report):
     env = dict(os.environ)
     env["QT_QPA_PLATFORM"] = "minimal"
     env["PYTHONDONTWRITEBYTECODE"] = "1"
+    for key in ("PROFUNDUS_BACKUP_ROOT", "PROFUNDUS_BACKUP_PHASE"):
+        env.pop(key, None)
     xml = evidence/"core-results.xml"
     with (evidence/"core-ctest.log").open("xb") as log:
         result = subprocess.run(["ctest","--test-dir",str(build),"--parallel",str(args.jobs),
@@ -375,6 +433,8 @@ def core_campaign(evidence, args, report):
             stdout=log,stderr=subprocess.STDOUT,env=env,check=False)
     report["core_results"] = ctest_summary(names,xml,result.returncode)
     complete = report["core_results"]["complete"]
+    report["explicit_native"] = explicit_native_campaign(build, evidence, env)
+    complete = complete and report["explicit_native"]["complete"]
     if args.functional:
         runner = build/"test"/"functional"/"test_runner.py"
         if not runner.is_file():
@@ -429,7 +489,9 @@ def main():
     evidence.mkdir(parents=True, exist_ok=False)
     report = {"status": "FAILED", "research_only": True, "native_requested": args.native,
               "python": sys.version, "platform": platform.platform(),
-              "production_gates_passed": [], "network_tests": "NOT_RUN"}
+              "production_gates_passed": [], "network_tests": "NOT_RUN",
+              "production_release_eligible": False,
+              "build_scope": "isolated qualification; fault-injection build, not distributable" if args.core else "laboratory"}
     try:
         report["source_commit"] = run(["git", "-C", str(ROOT), "rev-parse", "HEAD"],
                                       evidence / "source-before.log").strip()
