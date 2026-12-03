@@ -27,7 +27,21 @@ python3 -B programme/qualification/profundus-batch/run_batch.py "$WORK/evidence"
   --core --expected-commit "$FULL_SHA" --isolated --jobs 4 --functional
 ```
 
-Four jobs is an adjustable initial setting. The runner compiles in one fresh tree, verifies resolved module pins, runs the full CTest and extended functional inventories, explicitly executes the diagnostics and both recovery processes, captures operator identity and hashes evidence. Inspect summary.json and all failures; skipped/missing tests are not passes. For progress use tail -F on evidence/core-build.log or the corresponding active log. Do not install these binaries: the current integrated runner explicitly enables test fault injection. A clean production build configuration and binary identity must be approved before deployment.
+Four jobs is an adjustable initial setting. The runner compiles in one fresh tree, verifies resolved module pins, runs the full CTest and extended functional inventories, explicitly executes the diagnostics and both recovery processes, captures operator identity and hashes evidence. Inspect summary.json and all failures; skipped/missing tests are not passes. For progress use tail -F on evidence/core-build.log or the corresponding active log. Fault-injection linker wrapping is confined to test_bitcoin (see aurzola-core/src/test/CMakeLists.txt), not aurzolad or aurzola-cli. Reuse these exact hashed node binaries for mainnet staging. Do not replace Phoenix or distribute the candidate as an approved production release.
+
+## Actual mainnet node qualification — same compiled binaries
+
+After the integrated build and operator identity capture, use mainnet_candidate.py with an independently verified real mainnet anchor, an explicit trusted P2P peer (not its RPC port), and an unused local RPC port. It starts a fresh wallet-disabled node, verifies the actual mainnet genesis and pinned block with assumevalid=0, shuts down cleanly, restarts offline, and records the real Quantum Shield status. The script does not modify Phoenix, mine, or spend funds. A failed regression does not by itself prevent gathering network evidence if the exact build identity is available.
+
+```bash
+python3 -B programme/qualification/profundus-batch/mainnet_candidate.py \
+  --campaign "$WORK/evidence" --expected-commit "$FULL_SHA" \
+  --output "$WORK/mainnet" --peer "$TRUSTED_PEER" \
+  --rpcport "$STAGING_RPC_PORT" --height "$ANCHOR_HEIGHT" \
+  --hash "$ANCHOR_HASH"
+```
+
+Set those variables to verified values on the T620. Review mainnet-summary.json and retain the staging datadir for the existing read-only historical evidence workflow; start only the staging daemon if RPC access is required again. The script stops the node after the restart check, and a passed anchor is not evidence of current-tip synchronisation, protected mainnet spending or final production readiness.
 
 ## Actual mainnet evidence — no live service changes
 

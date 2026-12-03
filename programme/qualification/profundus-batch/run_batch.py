@@ -491,7 +491,7 @@ def main():
               "python": sys.version, "platform": platform.platform(),
               "production_gates_passed": [], "network_tests": "NOT_RUN",
               "production_release_eligible": False,
-              "build_scope": "isolated qualification; fault-injection build, not distributable" if args.core else "laboratory"}
+              "build_scope": "isolated qualification; fault injection confined to test executable; no production release approval" if args.core else "laboratory"}
     try:
         report["source_commit"] = run(["git", "-C", str(ROOT), "rev-parse", "HEAD"],
                                       evidence / "source-before.log").strip()
