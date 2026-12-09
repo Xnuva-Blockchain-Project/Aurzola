@@ -1,3 +1,5 @@
+> **Historical Bitcoin seed-generation workflow — do not execute for Aurzola.** The four inherited node lists and generated `src/chainparamsseeds.h` describe Bitcoin networks. The current Aurzola mainnet constructor in `src/kernel/chainparams.cpp` sets its own fixed seeds and clears DNS seeds; regtest clears both. Do not replace those explicit ERA-compatible seeds or regenerate the inherited header for deployment. Generator and consumer dependencies remain subject to engineering review.
+
 # Seeds
 
 Utility to generate the seeds.txt list that is compiled into the client

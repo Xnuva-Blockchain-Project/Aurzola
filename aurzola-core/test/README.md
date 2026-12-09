@@ -1,3 +1,5 @@
+> **Inherited Bitcoin Core engineering reference.** The design and test guidance below is retained for provenance. Use Aurzola's current source root, build options, target names, test inventory and isolated data directories; upstream results, example network parameters and feature assumptions do not establish Aurzola qualification.
+
 This directory contains integration tests that test bitcoind and its
 utilities in their entirety. It does not contain unit tests, which
 can be found in [/src/test](/src/test), [/src/wallet/test](/src/wallet/test),

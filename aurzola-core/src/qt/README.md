@@ -1,3 +1,5 @@
+> **Aurzola GUI development reference.** Inherited Bitcoin translation contexts and implementation names may be intentional compatibility identifiers. Verify actual application targets and user-facing identity against the current source and technical specification.
+
 This directory contains the source code for the Aurzola Core graphical user interface (GUI). It uses the [Qt](https://www1.qt.io/developers/) cross-platform framework.
 
 The current precise version for Qt is specified in [qt_details.mk](/depends/packages/qt_details.mk).

@@ -1,3 +1,5 @@
+> **Inherited Bitcoin Core engineering reference.** The design and test guidance below is retained for provenance. Use Aurzola's current source root, build options, target names, test inventory and isolated data directories; upstream results, example network parameters and feature assumptions do not establish Aurzola qualification.
+
 # Multiprocess Bitcoin Design Document
 
 Guide to the design and architecture of the Bitcoin Core multiprocess feature

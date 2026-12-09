@@ -1,3 +1,5 @@
+<!-- Aurzola contributors: submit changes to Xnuva-Blockchain-Project/Aurzola, retain chain identity, describe exact source scope and qualification evidence. The inherited Bitcoin submission guidance below is historical; its issue trackers are not Aurzola destinations. -->
+
 <!--
 *** Please remove the following help text before submitting: ***
 
