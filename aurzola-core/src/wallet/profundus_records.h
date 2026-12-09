@@ -12,6 +12,39 @@ namespace wallet { class CWallet; }
 #include <ios>
 #include <utility>
 
+namespace profundus::wallet_native {
+// First native custody candidate: exactly one independent keypair in an
+// encrypted descriptor wallet DB. Regtest genesis only. No receiving
+// address or spending RPC, automatic migration, or balance registration.
+inline const std::string RECORD_KEY{"aurzola-protected-record-v1"};
+struct Record {
+    std::uint32_t version{1};
+    tx::Digest chain{},commitment{};
+    std::array<unsigned char,48> wrapped{};
+    wallet::Envelope encrypted{};
+    template<typename Stream> void Serialize(Stream& s) const {
+        s << version << chain << commitment << wrapped << encrypted;
+    }
+    template<typename Stream> void Unserialize(Stream& s) {
+        s >> version >> chain >> commitment >> wrapped >> encrypted;
+        if(version!=1 || !s.empty()) throw std::ios_base::failure("invalid native protected record");
+    }
+};
+// Structural startup validation never claims cryptographic ownership.
+[[nodiscard]] bool ValidateRecord(::wallet::DatabaseBatch& batch,bool flagged) noexcept;
+// Public commitment for transaction discovery only. Caller holds cs_wallet.
+// Structural association is not authenticated ownership or spendability.
+[[nodiscard]] std::optional<CScript> TrackedScript(::wallet::CWallet& owner) noexcept;
+// Record successful full historical rescan coverage in the same wallet DB.
+[[nodiscard]] bool MarkCoverage(::wallet::CWallet& owner,const uint256& scanned_tip) noexcept;
+// New keys only; atomic record + mandatory immutable format flag.
+// An unlocked encrypted local descriptor wallet is required.
+[[nodiscard]] std::optional<wallet::PublicPair> CreateRecord(
+    ChainstateManager& manager,::wallet::CWallet& owner) noexcept;
+[[nodiscard]] std::optional<wallet::PublicPair> RecoverRecord(
+    ChainstateManager& manager,::wallet::CWallet& owner) noexcept;
+} // namespace profundus::wallet_native
+
 namespace profundus::wallet_lab {
 // Disposable database adapter only. Never write to a real wallet.dat. This record is deliberately outside production wallet loading,
 // feature flags, address generation and migration. No KDF or key source
@@ -60,7 +93,7 @@ struct SpendPreview {
 [[nodiscard]] std::optional<SpendPreview> PreviewSpend(
     const CTransaction& unsigned_tx,const CCoinsViewCache& coins,
     const uint256& genesis,int spend_height,const tx::Digest& commitment,
-    validation::LabEncoding encoding) noexcept;
+    validation::LabEncoding encoding,bool allow_mature_coinbase=false) noexcept;
 // Recompute from the current authenticated view. Never return a partially
 // signed transaction; keep the caller's unsigned transaction unchanged.
 // Approval covers all inputs/outputs, amounts, scripts, sequences, locktime,
@@ -114,3 +147,23 @@ struct MigrationPreview {
     ChainstateManager& manager,::wallet::CWallet& owner,::wallet::WalletDatabase& sidecar,
     const CTransaction& unsigned_tx,const MigrationPreview& approved,CAmount max_fee) noexcept;
 }
+
+namespace profundus::wallet_native {
+// Build an unsigned payment using explicitly selected authenticated native
+// protected inputs. All surplus returns to the same protected commitment.
+// No signing, broadcast, reservation or automatic selection.
+[[nodiscard]] std::optional<CMutableTransaction> BuildProtectedPayment(
+    ChainstateManager& manager,::wallet::CWallet& owner,
+    const std::vector<COutPoint>& points,const CScript& destination,
+    CAmount amount,CAmount fee) noexcept;
+// Offline candidate only. Explicit transaction preview and approval bind
+// chain, active tip, all input/output data and the fee. No broadcast.
+[[nodiscard]] std::optional<wallet_lab::SpendPreview> PreviewSpend(
+    ChainstateManager& manager,::wallet::CWallet& owner,const CTransaction& transaction) noexcept;
+[[nodiscard]] std::optional<CMutableTransaction> SignSpend(
+    ChainstateManager& manager,::wallet::CWallet& owner,const CTransaction& transaction,
+    const uint256& approved_tip,const tx::Digest& approved_digest,CAmount max_fee) noexcept;
+// Explicit inventory: no claim that the supplied outpoints are exhaustive.
+[[nodiscard]] std::optional<wallet_lab::OwnershipSnapshot> InspectOutputs(
+    ChainstateManager& manager,::wallet::CWallet& owner,const std::vector<COutPoint>& points) noexcept;
+} // namespace profundus::wallet_native
