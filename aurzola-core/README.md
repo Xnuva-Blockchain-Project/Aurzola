@@ -72,3 +72,15 @@ See the repository-level README for release gates.
 
 Upstream copyright notices and applicable licences
 must be preserved.
+
+## Operator-facing identity
+
+The inherited Bitcoin configuration example, service templates, completion
+scripts and generated manuals are donor material, not approved Aurzola
+installation instructions. Use the reviewed experimental examples under
+`contrib/aurzola/` only for their stated scope. Mainnet P2P is 11342 and RPC
+is 11341; keep RPC local unless a separately reviewed deployment requires
+otherwise. The canonical manual installation gate must not fall back to
+Bitcoin manuals. Generate and qualify Aurzola manuals and configuration
+examples from the eventual consolidated candidate. Internal Bitcoin build
+names and Qt translation contexts are not themselves public branding defects.
