@@ -1,3 +1,5 @@
+> **Historical checkpoint: the earlier legacy option handling below was superseded. Current source rejects TAO_ENABLE_RANDOMX; use XNUVA_ENABLE_RANDOMX.**
+
 # PRF-R2B — neutral hashing implementation paths and build interfaces
 
 Staged after R2A on the temporary identity branch. Same eventual Profundus

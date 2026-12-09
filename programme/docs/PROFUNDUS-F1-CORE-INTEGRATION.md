@@ -1,3 +1,5 @@
+> **Historical F1 checkpoint: the command below records the original build interface, not current instructions. TAO_ENABLE_RANDOMX is now rejected; use XNUVA_ENABLE_RANDOMX and the current reviewed build configuration. This record does not establish present Quantum Shield qualification.**
+
 # PRF-F1 — native core build and coins-view adapter integration
 
 The development branch now includes an explicit AURZOLA_ENABLE_QUANTUMSHIELD

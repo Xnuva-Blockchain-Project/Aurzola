@@ -1,3 +1,5 @@
+> **Historical checkpoint: earlier TAO compatibility and FetchContent identifiers below are not current supported interfaces. Consult current CMake and INSTALL; no retroactive change to the dated evidence.**
+
 # R4D — canonical internal archives and diagnostic targets
 
 Nine core static archives and the RandomX adapter now use their actual

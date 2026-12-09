@@ -1,3 +1,5 @@
+> **Historical design and gate record. The earlier first-reference-implementation plan describes the original workstream, not the current cross-project development order. Aurzola remains pure proof of work; Quantum Shield is mandatory for final release, with Aurzola-specific forward-compatible activation and independently verified protected payments. See the current technical specification.**
+
 # PRF-D — Quantum Shield production release decision
 
 Decision: 2026-12-01. Owner direction: Quantum Shield must be live in Profundus (Transition Release 3), not just an isolated research library. This supersedes earlier optional adoption wording for the Profundus release objective. It does not authorize activating unqualified code on the existing network.

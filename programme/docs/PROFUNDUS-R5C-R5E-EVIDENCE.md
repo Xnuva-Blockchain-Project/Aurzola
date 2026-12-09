@@ -1,3 +1,5 @@
+> **Dated engineering evidence: read the successive checkpoints in order. Earlier TAO compatibility-alias statements are superseded by the later removal of that compatibility layer; they are not current build instructions.**
+
 # R5C–R5E — module and handbook evidence crosswalk
 
 Baseline c730ddc472d593cabc055b4be216ee121c04a8ba. R5A workflow

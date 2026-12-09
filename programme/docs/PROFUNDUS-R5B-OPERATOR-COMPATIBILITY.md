@@ -1,3 +1,5 @@
+> **Historical R5B inventory: the compatibility-alias recommendation below was superseded by F3T and current CMake rejects TAO-era RandomX flags. Use the current INSTALL and technical specification; preserve this record as evidence of the earlier decision.**
+
 # R5B — source-level operator compatibility review
 
 Reviewed against c730ddc472d593cabc055b4be216ee121c04a8ba.

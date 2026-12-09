@@ -1,3 +1,5 @@
+> **9 December 2026 reconciliation note: the six-currency programme and reference-implementation descriptions below record the original December 1 intake. Current Aurzola work uses Uminta as an engineering reference, not as a source of consensus, monetary, staking or network identity. See [current technical specification](AURZOLA-TECHNICAL-SPECIFICATION.md) and [documentation register](AUZ-R01H-DOCUMENTATION-REGISTER.md). Historical names, ticker claims and test outcomes in this register are not new release approvals.**
+
 # Aurzola Profundus — Transition Release 3 development register
 
 Established 2026-12-01. Status: DEVELOPMENT ONLY; Phoenix recovery and production qualification remain separate.

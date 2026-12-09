@@ -1,3 +1,5 @@
+> **Historical Transition Release 2 register retained as evidence. Current Profundus reconciliation and qualification status are controlled by the later registers and technical specification; earlier statuses and build instructions are not present approval.**
+
 # Aurzola Transition Release 2 — requirements register
 
 29 November 2026. Branch: modernisation/aurzola-transition-release-2.
