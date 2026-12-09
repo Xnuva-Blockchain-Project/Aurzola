@@ -356,7 +356,9 @@ void BlockAssembler::addChunks()
         // work here; completed templates still undergo full validation.
         std::optional<std::uint64_t> candidate_work{m_profundus_fixture_work};
 #ifdef AURZOLA_ENABLE_QUANTUMSHIELD
-        if (m_chainstate.m_chainman.m_options.profundus_regtest_enforcement) {
+        const auto budget=profundus::core_adapter::NativeShieldBudget(chainparams.GetConsensus(),nHeight,
+            m_chainstate.m_chainman.m_options.profundus_regtest_enforcement);
+        if (budget) {
             CCoinsViewMemPool view(&m_chainstate.CoinsTip(),*m_mempool);
             std::uint64_t count=0;
             bool missing=false;
@@ -372,8 +374,7 @@ void BlockAssembler::addChunks()
             }
             if (missing) candidate_work.reset();
             else candidate_work=profundus::tx::charge(m_profundus_fixture_work,count,
-                profundus::core_adapter::REGTEST_PROTECTED_COST,
-                profundus::core_adapter::REGTEST_PROTECTED_LIMIT);
+                budget->cost_per_protected_input,budget->limit);
         }
 #endif
         // Check to see if this chunk will fit.

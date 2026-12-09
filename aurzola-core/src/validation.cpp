@@ -361,6 +361,20 @@ void Chainstate::MaybeUpdateMempoolForReorg(
         AssertLockHeld(::cs_main);
         const CTransaction& tx = it->GetTx();
 
+        // On any reorg, evict protected transactions and their descendants
+        // for explicit fresh admission. Ordinary mempool transactions retain
+        // existing handling. Do not reuse a prior activation/UTXO verdict.
+        if (m_chainman.GetConsensus().quantum_shield) {
+            const CCoinsViewMemPool shield_view{&CoinsTip(), *m_mempool};
+            const auto reserved=[](const CScript& script) {
+                return script.size()==34 && script[0]==OP_2 && script[1]==32;
+            };
+            for (const auto& out:tx.vout) if (reserved(out.scriptPubKey)) return true;
+            for (const auto& in:tx.vin) {
+                const auto coin=shield_view.GetCoin(in.prevout);
+                if (!coin || coin->IsSpent() || reserved(coin->out.scriptPubKey)) return true;
+            }
+        }
         // The transaction must be final.
         if (!CheckFinalTxAtTip(*Assert(m_chain.Tip()), tx)) return true;
 
@@ -910,7 +924,19 @@ bool MemPoolAccept::PreChecks(ATMPArgs& args, Workspace& ws)
         return false; // state filled in by CheckTxInputs
     }
 
-    if (m_pool.m_opts.require_standard && !AreInputsStandard(tx, m_view)) {
+    const auto& shield_params=m_active_chainstate.m_chainman.GetConsensus();
+    const bool native_shield_active=shield_params.ShieldActiveAt(m_active_chainstate.m_chain.Height()+1);
+    if (shield_params.quantum_shield && !native_shield_active) {
+        // Policy only: do not fund or relay spends of the reserved native
+        // program before scheduled enforcement. Historical blocks unchanged.
+        const auto reserved=[](const CScript& script) {
+            return script.size()==34 && script[0]==OP_2 && script[1]==32;
+        };
+        if (std::any_of(tx.vout.begin(),tx.vout.end(),[&](const CTxOut& out){return reserved(out.scriptPubKey);}) ||
+            std::any_of(tx.vin.begin(),tx.vin.end(),[&](const CTxIn& in){return reserved(m_view.AccessCoin(in.prevout).out.scriptPubKey);}))
+            return state.Invalid(TxValidationResult::TX_MEMPOOL_POLICY,"quantum-shield-not-active");
+    }
+    if (m_pool.m_opts.require_standard && !AreInputsStandard(tx, m_view,native_shield_active)) {
         return state.Invalid(TxValidationResult::TX_INPUTS_NOT_STANDARD, "bad-txns-nonstandard-inputs");
     }
 
@@ -1155,14 +1181,20 @@ bool MemPoolAccept::PolicyScriptChecks(const ATMPArgs& args, Workspace& ws)
 
     constexpr script_verify_flags scriptVerifyFlags = STANDARD_SCRIPT_VERIFY_FLAGS;
 
-#ifdef AURZOLA_ENABLE_QUANTUMSHIELD
-    if (m_active_chainstate.m_chainman.m_options.profundus_regtest_enforcement) {
+    const auto& shield_manager=m_active_chainstate.m_chainman;
+    const bool native_shield_active=shield_manager.GetConsensus().ShieldActiveAt(m_active_chainstate.m_chain.Height()+1);
+#ifndef AURZOLA_ENABLE_QUANTUMSHIELD
+    if (native_shield_active) return state.Error("quantum-shield-provider-unavailable");
+#else
+    if (native_shield_active || shield_manager.m_options.profundus_regtest_enforcement) {
         using namespace profundus;
         using D = core_adapter::CandidateDisposition;
-        const auto& manager=m_active_chainstate.m_chainman;
-        if (manager.GetParams().GetChainType()!=ChainType::REGTEST ||
+        const auto& manager=shield_manager;
+        const auto budget=core_adapter::NativeShieldBudget(manager.GetConsensus(),
+            m_active_chainstate.m_chain.Height()+1,manager.m_options.profundus_regtest_enforcement);
+        if (!budget || (!native_shield_active && manager.GetParams().GetChainType()!=ChainType::REGTEST) ||
             !(GetBlockScriptFlags(*m_active_chainstate.m_chain.Tip(),manager) & SCRIPT_VERIFY_WITNESS))
-            return state.Error("profundus-regtest-mempool-prerequisite");
+            return state.Error("quantum-shield-mempool-prerequisite");
         auto is_protected=[](const CScript& script) {
             return validation::protected_script({script.data(),script.size()},
                                                 validation::LabEncoding::regtest_v2);
@@ -1174,7 +1206,7 @@ bool MemPoolAccept::PolicyScriptChecks(const ATMPArgs& args, Workspace& ws)
                 core_adapter::CandidateQueue queue(2,0);
                 const auto outcome=core_adapter::CheckCandidate(tx,m_view,
                     manager.GetConsensus().hashGenesisBlock,true,
-                    {0,core_adapter::REGTEST_PROTECTED_COST,core_adapter::REGTEST_PROTECTED_LIMIT},
+                    *budget,
                     nullptr,nullptr,&queue,validation::LabEncoding::regtest_v2);
                 const auto disposition=core_adapter::TransportCandidate(outcome.result,state);
                 if (disposition==D::defer_local) return false;
@@ -2551,26 +2583,31 @@ bool Chainstate::ConnectBlock(const CBlock& block, BlockValidationState& state, 
              Ticks<SecondsDouble>(m_chainman.time_forks),
              Ticks<MillisecondsDouble>(m_chainman.time_forks) / m_chainman.num_blocks_total);
 
+    const bool native_shield_active=params.GetConsensus().ShieldActiveAt(pindex->nHeight);
+    if (native_shield_active) script_check_reason="mandatory Quantum Shield authorization";
     const bool fScriptChecks{!!script_check_reason};
     if (lab_check && (!fScriptChecks || !(flags & SCRIPT_VERIFY_WITNESS))) {
         return state.Error("profundus-dry-run-script-checks-required");
     }
-#ifdef AURZOLA_ENABLE_QUANTUMSHIELD
-    // Explicit in-memory regtest fixture, not an assigned production rule.
-    // Apply the same check to template validation and actual block connection.
+#ifndef AURZOLA_ENABLE_QUANTUMSHIELD
+    if (native_shield_active) return state.Error("quantum-shield-provider-unavailable");
+#else
+    // Apply the same mandatory authorization to template validation and
+    // actual connection, including historical replay after activation.
     // No overlapping dry-run callback or assumed-valid shortcut.
     std::optional<profundus::core_adapter::CandidateBlockSession> protected_session;
     std::optional<profundus::core_adapter::CandidateQueue> protected_queue;
-    if (m_chainman.m_options.profundus_regtest_enforcement) {
-        if (lab_check || params.GetChainType() != ChainType::REGTEST ||
+    if (native_shield_active || m_chainman.m_options.profundus_regtest_enforcement) {
+        const auto budget=profundus::core_adapter::NativeShieldBudget(params.GetConsensus(),
+            pindex->nHeight,m_chainman.m_options.profundus_regtest_enforcement);
+        if (lab_check || !budget || (!native_shield_active && params.GetChainType()!=ChainType::REGTEST) ||
             !fScriptChecks || !(flags & SCRIPT_VERIFY_WITNESS)) {
-            return state.Error("profundus-regtest-enforcement-prerequisite");
+            return state.Error("quantum-shield-enforcement-prerequisite");
         }
         if (block.vtx.size() > 1) {
             try {
-                // Fixed fixture values, not proposed mainnet resource limits.
-                protected_session.emplace(profundus::core_adapter::REGTEST_PROTECTED_COST,
-                    profundus::core_adapter::REGTEST_PROTECTED_LIMIT,
+                protected_session.emplace(budget->cost_per_protected_input,
+                    budget->limit,
                     profundus::validation::LabEncoding::regtest_v2);
                 protected_queue.emplace(2, 0);
             } catch (...) {
@@ -2666,7 +2703,7 @@ bool Chainstate::ConnectBlock(const CBlock& block, BlockValidationState& state, 
             const auto disposition = profundus::core_adapter::TransportCandidate(outcome.result, state);
             if (disposition == D::reject_candidate) {
                 state.Invalid(BlockValidationResult::BLOCK_CONSENSUS,
-                              "profundus-regtest-protected-rejected");
+                              "quantum-shield-protected-rejected");
             }
             if (disposition != D::continue_legacy || !state.IsValid()) break;
         }
@@ -6424,6 +6461,14 @@ ChainstateManager::ChainstateManager(const util::SignalInterrupt& interrupt, Opt
       m_blockman{interrupt, std::move(blockman_options)},
       m_validation_cache{m_options.script_execution_cache_bytes, m_options.signature_cache_bytes}
 {
+    if (const auto& profile=GetConsensus().quantum_shield; profile) {
+        if (!profile->Valid() || m_options.chainparams.GetChainType()!=ChainType::MAIN ||
+            profile->height<=GetConsensus().SegwitHeight || m_options.profundus_regtest_enforcement)
+            throw std::invalid_argument("Invalid Aurzola Quantum Shield consensus profile");
+#ifndef AURZOLA_ENABLE_QUANTUMSHIELD
+        throw std::invalid_argument("Configured Quantum Shield requires compiled provider");
+#endif
+    }
     if (m_options.profundus_regtest_enforcement) {
 #ifndef AURZOLA_ENABLE_QUANTUMSHIELD
         throw std::invalid_argument("Profundus fixture requires Quantum Shield build");

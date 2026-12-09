@@ -3,6 +3,7 @@
 #include <validation.hpp>
 #include <checkqueue.h>
 #include <uint256.h>
+#include <consensus/params.h>
 class CTransaction;
 class CCoinsView;
 class TxValidationState;
@@ -15,6 +16,17 @@ inline constexpr std::size_t MAX_CANDIDATE_CHUNKS=4;
 // Disposable regtest fixture constants only, never mainnet parameters.
 inline constexpr std::uint64_t REGTEST_PROTECTED_COST=5;
 inline constexpr std::uint64_t REGTEST_PROTECTED_LIMIT=10;
+// A source-configured network profile is the only production authority.
+// Fixture enforcement remains isolated and cannot supply mainnet limits.
+inline std::optional<validation::WorkBudget> NativeShieldBudget(
+    const Consensus::Params& params,int height,bool fixture) noexcept
+{
+    if (params.ShieldActiveAt(height))
+        return validation::WorkBudget{0,params.quantum_shield->protected_cost,params.quantum_shield->block_limit};
+    if (fixture && !params.quantum_shield)
+        return validation::WorkBudget{0,REGTEST_PROTECTED_COST,REGTEST_PROTECTED_LIMIT};
+    return std::nullopt;
+}
 struct CandidateCheckJob {
     const tx::Digest* chain;
     std::span<const validation::VerificationTask> tasks;

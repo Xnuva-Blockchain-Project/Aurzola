@@ -14,6 +14,7 @@
 #include <chrono>
 #include <limits>
 #include <map>
+#include <optional>
 #include <vector>
 
 namespace Consensus {
@@ -116,6 +117,24 @@ struct Params {
     // A positive height enables RandomX from that block onward.
     int randomx_activation_height{-1};
     int randomx_seed_epoch_length{0};
+
+    // Forward-only native witness-v2 authorization. No production profile
+    // is assigned until the historical witness inventory, cost limits and
+    // deployment coordination are independently approved.
+    struct ShieldActivation {
+        int height{0};
+        uint64_t protected_cost{0};
+        uint64_t block_limit{0};
+        bool Valid() const noexcept {
+            return height>0 && height<std::numeric_limits<int>::max() &&
+                   protected_cost>0 && block_limit>=protected_cost;
+        }
+    };
+    std::optional<ShieldActivation> quantum_shield;
+    bool ShieldActiveAt(int height) const noexcept {
+        return quantum_shield && quantum_shield->Valid() &&
+               height>=quantum_shield->height;
+    }
 
     /** Proof of work parameters */
     uint256 powLimit;

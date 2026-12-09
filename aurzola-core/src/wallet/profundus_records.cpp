@@ -31,16 +31,23 @@ tx::Digest Raw(const uint256& value)
 }
 bool IsCandidateChain(const tx::Digest& chain)
 {
-    // Only the pinned Aurzola qualification genesis; never recognise mainnet
-    // records until forward activation and custody migration are reviewed.
-    return chain==Raw(uint256{"ea1e2b682394b7d10fc4efcf1dc01d78abd886bd93f6809db52119e4c5af6000"});
+    // Structural recognition is not permission to create or spend.
+    return chain==Raw(uint256{"ea1e2b682394b7d10fc4efcf1dc01d78abd886bd93f6809db52119e4c5af6000"}) ||
+           chain==Raw(uint256{"3371d05fac15f3aa5ceb494538e736ea3b9fcb5c78613ef57c0abe3205ac44a3"});
 }
 bool NativeWalletPolicy(const ChainstateManager& manager)
 {
     AssertLockHeld(cs_main);
-    return manager.GetParams().GetChainType()==ChainType::REGTEST &&
-        manager.m_options.profundus_regtest_enforcement &&
-        IsCandidateChain(Raw(manager.GetConsensus().hashGenesisBlock));
+    const auto& params=manager.GetConsensus();
+    if (!IsCandidateChain(Raw(params.hashGenesisBlock))) return false;
+    if (manager.GetParams().GetChainType()==ChainType::REGTEST)
+        return manager.m_options.profundus_regtest_enforcement;
+    const auto* tip=manager.ActiveTip();
+    // A confirmed activation block, not just next-height activation, is
+    // required before wallet custody can create or sign protected funds.
+    return manager.GetParams().GetChainType()==ChainType::MAIN && tip &&
+        params.ShieldActiveAt(tip->nHeight) && !manager.IsInitialBlockDownload() &&
+        tip==manager.m_best_header && !manager.m_interrupt;
 }
 bool Shape(const Record& record)
 {
@@ -63,10 +70,14 @@ bool LocalEncryptedWallet(::wallet::CWallet& owner)
 ::wallet::CKeyingMaterial Derive(const ::wallet::CKeyingMaterial& master,
     const Record& record)
 {
-    static constexpr unsigned char domain[]="AUZV-NATIVE-PROTECTED-WRAP-REGTEST-V1";
+    static constexpr unsigned char regtest_domain[]="AUZV-NATIVE-PROTECTED-WRAP-REGTEST-V1";
+    static constexpr unsigned char mainnet_domain[]="AUZV-NATIVE-PROTECTED-WRAP-MAINNET-V1";
+    const bool mainnet=record.chain==Raw(uint256{"3371d05fac15f3aa5ceb494538e736ea3b9fcb5c78613ef57c0abe3205ac44a3"});
     ::wallet::CKeyingMaterial result(32);
-    CHMAC_SHA256(master.data(),master.size()).Write(domain,sizeof(domain)-1)
-        .Write(record.chain.data(),record.chain.size())
+    CHMAC_SHA256 hmac(master.data(),master.size());
+    if (mainnet) hmac.Write(mainnet_domain,sizeof(mainnet_domain)-1);
+    else hmac.Write(regtest_domain,sizeof(regtest_domain)-1);
+    hmac.Write(record.chain.data(),record.chain.size())
         .Write(record.commitment.data(),record.commitment.size()).Finalize(result.data());
     return result;
 }
@@ -626,8 +637,9 @@ std::optional<wallet_lab::SpendPreview> NativePreview(ChainstateManager& manager
     auto* pool=cs.GetMempool();
     if(!tip || !pool || tip->nHeight==std::numeric_limits<int>::max() ||
         !CheckFinalTxAtTip(*tip,transaction)) return {};
-    if (!tx::charge(0,transaction.vin.size(),
-            core_adapter::REGTEST_PROTECTED_COST,core_adapter::REGTEST_PROTECTED_LIMIT)) return {};
+    const auto budget=core_adapter::NativeShieldBudget(manager.GetConsensus(),tip->nHeight+1,
+        manager.m_options.profundus_regtest_enforcement);
+    if (!budget || !tx::charge(0,transaction.vin.size(),budget->cost_per_protected_input,budget->limit)) return {};
     {
         LOCK(pool->cs);
         for(const auto& in:transaction.vin)
