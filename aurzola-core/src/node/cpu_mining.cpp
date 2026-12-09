@@ -7,6 +7,8 @@
 #include <node/miner.h>
 #include <node/context.h>
 #include <net.h>
+#include <net_processing.h>
+#include <logging.h>
 #include <common/args.h>
 #include <util/time.h>
 #include <pow.h>
@@ -22,6 +24,7 @@
 #include <xnuva/resilience/controller.h>
 #include <atomic>
 #include <chrono>
+#include <limits>
 #include <stdexcept>
 #include <thread>
 #include <vector>
@@ -36,50 +39,79 @@ const uint256 REGTEST_GENESIS{"ea1e2b682394b7d10fc4efcf1dc01d78abd886bd93f6809db
 
 const uint256 MAIN_GENESIS{"3371d05fac15f3aa5ceb494538e736ea3b9fcb5c78613ef57c0abe3205ac44a3"};
 
-// No policy change to consensus; this is a local safety interlock.
-// Never hold cs_main while checking the connection manager.
-bool MiningReady(NodeContext& node)
+// Native producer policy only; no change to historical validation.
+bool ProducerRunning(const NodeContext& node)
 {
-    if (!node.chainman || !node.args || node.chainman->m_interrupt) return false;
+    return node.chainman && node.args && !node.chainman->m_interrupt &&
+        node.exit_status.load()==EXIT_SUCCESS &&
+        !(node.shutdown_signal && *node.shutdown_signal);
+}
+
+// Never take peer-manager/chain locks inside the connection iterator.
+bool HasMiningPeer(NodeContext& node)
+{
+    if (!node.connman || !node.peerman || !node.connman->GetNetworkActive()) return false;
+    std::vector<NodeId> ids;
+    node.connman->ForEachNode([&](CNode* peer) {
+        if (!peer->fDisconnect && peer->fSuccessfullyConnected &&
+            (peer->IsInboundConn() || peer->IsManualConn() ||
+             peer->IsFullOutboundConn() || peer->IsBlockOnlyConn())) ids.push_back(peer->GetId());
+    });
+    for (const auto id:ids) {
+        CNodeStateStats stats{};
+        if (node.peerman->GetNodeStateStats(id,stats) &&
+            (stats.their_services & (NODE_NETWORK|NODE_NETWORK_LIMITED))) return true;
+    }
+    return false;
+}
+
+// Only use a peer observation obtained outside cs_main. This is not an
+// exact-connection recovery quorum; the existing historical recovery gate
+// remains unchanged until its separate review.
+bool MiningReadyLocked(NodeContext& node, bool has_peer,
+                       const std::optional<uint256>& expected_parent)
+{
+    AssertLockHeld(cs_main);
+    if (!ProducerRunning(node)) return false;
     auto& chain=*node.chainman;
     const auto type=chain.GetParams().GetChainType();
+    const auto* tip=chain.ActiveChain().Tip();
+    if (!tip || (expected_parent && tip->GetBlockHash()!=*expected_parent)) return false;
     if (type==ChainType::REGTEST)
         return chain.GetConsensus().hashGenesisBlock==REGTEST_GENESIS;
     if (type!=ChainType::MAIN || chain.GetConsensus().hashGenesisBlock!=MAIN_GENESIS ||
         !node.args->GetBoolArg("-enablemainnetmining",false) ||
-        !node.connman ||
-        !node.connman->GetNetworkActive() ||
-        node.connman->GetNodeCount(ConnectionDirection::Both)==0) return false;
-    LOCK(cs_main);
-    const auto* tip=chain.ActiveChain().Tip();
+        !has_peer || !node.connman || !node.connman->GetNetworkActive()) return false;
     const bool loading=chain.m_blockman.LoadingBlocks();
-    // Normal mining readiness uses the reusable local policy.
-    // No telemetry signal participates in this permission.
     namespace resilience = xnuva::resilience;
     resilience::Snapshot snapshot;
-    snapshot.connected = true; // existing connectivity interlock passed
+    snapshot.connected = has_peer;
     snapshot.loading = loading;
-    snapshot.scripts_valid = tip && tip->IsValid(BLOCK_VALID_SCRIPTS);
-    snapshot.active_tip_is_best_header = tip && tip == chain.m_best_header;
-    snapshot.fresh_tip = tip && tip->GetBlockTime() >= GetTime()-2*60*60;
-    // Preserve the original IBD query short-circuit.
+    snapshot.scripts_valid = tip->IsValid(BLOCK_VALID_SCRIPTS);
+    snapshot.active_tip_is_best_header = tip == chain.m_best_header;
+    snapshot.fresh_tip = tip->GetBlockTime() >= GetTime()-2*60*60;
     if (!loading && snapshot.active_tip_is_best_header && snapshot.fresh_tip) {
         snapshot.initial_download = chain.IsInitialBlockDownload();
         snapshot.chain_identity_valid = aurzola::security::CanCreateProductionBlock(
             aurzola::security::MAINNET_CHAIN_IDENTITY_POLICY, tip,
-            snapshot.initial_download, /*has_peer=*/true);
+            snapshot.initial_download, has_peer);
     }
-    // Readiness query only; actual parent is checked by acquire/submit.
     snapshot.template_matches_current_parent = true;
     const bool normal_ready = resilience::may_hash(
         resilience::decide(resilience::Intent::mine, snapshot));
-    // Retain the existing explicit exact-parent emergency policy; never
-    // manufacture shared live corroboration from a connected peer count.
     return normal_ready || aurzola::security::CanRecoverStaleTip(
         aurzola::security::MAINNET_CHAIN_IDENTITY_POLICY,
         aurzola::security::MAINNET_STALE_TIP_RECOVERY, tip, chain.m_best_header,
-        loading, /*has_peer=*/true,
+        loading, has_peer,
         node.args->GetBoolArg("-recoverstalemainnettip",false), GetTime());
+}
+
+bool MiningReady(NodeContext& node, const std::optional<uint256>& expected_parent=std::nullopt)
+{
+    if (!ProducerRunning(node)) return false;
+    const bool has_peer=node.chainman->GetParams().GetChainType()==ChainType::MAIN && HasMiningPeer(node);
+    LOCK(cs_main);
+    return MiningReadyLocked(node,has_peer,expected_parent);
 }
 
 struct Candidate final : Work {
@@ -107,28 +139,25 @@ public:
     std::shared_ptr<const Work> acquire(std::optional<std::string> exhausted, std::stop_token stop) override
     {
         if (stop.stop_requested() || !MiningReady(context)) return {};
-        {
-            LOCK(cs_main);
-            auto* tip=chain.ActiveChain().Tip();
-            if (!tip) return {};
-            if (current && current->block.hashPrevBlock==tip->GetBlockHash() &&
-                (!exhausted || *exhausted!=current->id) && Clock::now()-current->created<10s)
-                return current;
-        }
+        if (current && (!exhausted || *exhausted!=current->id) &&
+            Clock::now()-current->created<10s &&
+            MiningReady(context,current->block.hashPrevBlock)) return current;
         current.reset();
         BlockAssembler::Options options;
         options.coinbase_output_script=reward;
         options.include_dummy_extranonce=true;
         // MiningReady checked the live connection manager outside cs_main.
         // Supply the same peer interlock required by the block assembler.
-        options.has_mining_peer=[node=&context] {
-            return node->connman && node->connman->GetNetworkActive() &&
-                node->connman->GetNodeCount(ConnectionDirection::Both)>0;
-        };
+        options.has_mining_peer=[node=&context] { return HasMiningPeer(*node); };
         options.allow_stale_tip_recovery=context.args->GetBoolArg("-recoverstalemainnettip",false);
         ApplyArgsManOptions(*context.args,options);
-        auto t=BlockAssembler{chain.ActiveChainstate(),context.mempool.get(),options}.CreateNewBlock();
-        if (!t || stop.stop_requested() || chain.m_interrupt) return {};
+        std::unique_ptr<CBlockTemplate> t;
+        try {
+            t=BlockAssembler{chain.ActiveChainstate(),context.mempool.get(),options}.CreateNewBlock();
+        } catch (const MiningReadinessUnavailable&) {
+            return {}; // transient readiness loss; genuine errors still fault
+        }
+        if (!t || stop.stop_requested() || !ProducerRunning(context)) return {};
         auto next=std::make_shared<Candidate>();
         next->block=t->block;
         {
@@ -171,13 +200,8 @@ public:
                 dataset_seed=next->seed;
             }
         }
-        if (stop.stop_requested() || !MiningReady(context)) return {};
-        {
-            LOCK(cs_main);
-            const auto* tip=chain.ActiveChain().Tip();
-            // Preparation can take time. Never publish a known stale job.
-            if (!tip || tip->GetBlockHash()!=next->block.hashPrevBlock) return {};
-        }
+        // Preparation can take time; check the exact candidate parent again.
+        if (stop.stop_requested() || !MiningReady(context,next->block.hashPrevBlock)) return {};
         next->created=Clock::now();
         current=next;
         return next;
@@ -185,7 +209,7 @@ public:
 
     bool hash(const Work& work,std::uint32_t nonce,unsigned worker,std::stop_token stop) override
     {
-        if (stop.stop_requested() || chain.m_interrupt) return false;
+        if (stop.stop_requested() || !ProducerRunning(context)) return false;
         const auto& job=static_cast<const Candidate&>(work);
         CBlockHeader header=static_cast<const CBlockHeader&>(job.block);
         header.nNonce=nonce;
@@ -198,20 +222,27 @@ public:
         const auto& job=static_cast<const Candidate&>(work);
         CBlock block=job.block;
         block.nNonce=nonce;
-        if (stop.stop_requested() || !MiningReady(context)) return Submission::stale;
-        {
-            LOCK(cs_main);
-            auto* tip=chain.ActiveChain().Tip();
-            if (!tip || tip->GetBlockHash()!=block.hashPrevBlock) return Submission::stale;
-        }
+        if (stop.stop_requested() || !MiningReady(context,block.hashPrevBlock)) return Submission::stale;
         auto proof=job.seed?xnuva::pow::RandomXHeaderHashV2(block,*job.seed):block.GetPoWHash();
         if (!CheckProofOfWork(proof,block.nBits,chain.GetConsensus()))
             throw std::runtime_error("local proof mismatch");
-        if (stop.stop_requested() || !MiningReady(context)) return Submission::stale;
+        if (stop.stop_requested() || !MiningReady(context,block.hashPrevBlock)) return Submission::stale;
         const auto id=block.GetHash();
-        const CAmount coinbase_value=block.vtx.at(0)->GetValueOut();
-        if (!chain.ProcessNewBlock(std::make_shared<const CBlock>(std::move(block)),true,true,nullptr))
-            return Submission::rejected;
+        const auto parent=block.hashPrevBlock;
+        // Output zero is the miner subsidy plus fees. Other coinbase outputs
+        // and commitments must not be reported as rewards belonging to the miner.
+        const CAmount coinbase_value=block.vtx.at(0)->vout.at(0).nValue;
+        const bool has_peer=chain.GetParams().GetChainType()==ChainType::MAIN && HasMiningPeer(context);
+        bool revoked=false;
+        const auto admission=[this,stop,parent,has_peer,&revoked] {
+            const bool allowed=!stop.stop_requested() &&
+                MiningReadyLocked(context,has_peer,parent) &&
+                !stop.stop_requested() && ProducerRunning(context);
+            if (!allowed) revoked=true;
+            return allowed;
+        };
+        if (!chain.ProcessNewBlock(std::make_shared<const CBlock>(std::move(block)),true,true,nullptr,admission))
+            return revoked ? Submission::stale : Submission::rejected;
         LOCK(cs_main);
         auto* tip=chain.ActiveChain().Tip();
         if (!tip || tip->GetBlockHash()!=id) return Submission::stale;
@@ -221,7 +252,15 @@ public:
 };
 }
 
-bool CpuMiningReady(NodeContext& node) { return MiningReady(node); }
+bool CpuMiningReady(NodeContext& node)
+{
+    // Informational boundary only. Real producer errors are not swallowed.
+    try { return MiningReady(node); }
+    catch (const std::runtime_error& e) {
+        LogError("Aurzola mining readiness unavailable: %s",e.what());
+        return false;
+    }
+}
 
 std::optional<CpuMiningNetworkStatus> GetCpuMiningNetworkStatus(NodeContext& node)
 {
@@ -229,9 +268,22 @@ std::optional<CpuMiningNetworkStatus> GetCpuMiningNetworkStatus(NodeContext& nod
     TRY_LOCK(cs_main, lock);
     if (!lock) return std::nullopt;
     const auto* tip=node.chainman->ActiveChain().Tip();
-    if (!tip) return std::nullopt;
-    return CpuMiningNetworkStatus{tip->nHeight, GetDifficulty(*tip),
-        GetBlockSubsidy(tip->nHeight+1,node.chainman->GetConsensus())};
+    if (!tip || tip->nHeight==std::numeric_limits<int>::max()) return std::nullopt;
+    try {
+        const auto& params=node.chainman->GetConsensus();
+        const int next_height=tip->nHeight+1;
+        const auto algorithm=xnuva::consensus_pow::SelectPoWAlgorithm(next_height,params);
+        if (!algorithm) return std::nullopt;
+        CBlockHeader header{};
+        UpdateTime(&header,params,tip);
+        CBlockIndex next_work;
+        next_work.nBits=GetNextWorkRequired(tip,&header,params);
+        return CpuMiningNetworkStatus{tip->nHeight, GetDifficulty(next_work),
+            GetBlockSubsidy(next_height,params),*algorithm==PoWAlgorithm::RandomX?"RandomX V2":"Scrypt"};
+    } catch (const std::runtime_error& e) {
+        LogError("Aurzola mining statistics unavailable: %s",e.what());
+        return std::nullopt;
+    }
 }
 
 struct CpuMiningSession::Impl {

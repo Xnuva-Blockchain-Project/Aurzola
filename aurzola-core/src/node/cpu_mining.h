@@ -25,7 +25,9 @@ struct CpuMiningNetworkStatus {
     int height{};
     double difficulty{};
     CAmount next_subsidy{};
+    std::string algorithm;
 };
+// Informational next-height work difficulty and miner subsidy, excluding fees.
 std::optional<CpuMiningNetworkStatus> GetCpuMiningNetworkStatus(NodeContext& node);
 // Mainnet requires explicit startup opt-in, a synced chain and connected peers.
 // Regtest remains available for isolated qualification.

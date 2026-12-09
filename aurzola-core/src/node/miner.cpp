@@ -138,13 +138,15 @@ std::unique_ptr<CBlockTemplate> BlockAssembler::CreateNewBlock()
     // getblocktemplate RPC and mining interface consumers must not use it.
     pblock->vtx.emplace_back();
 
+    // Native peer callbacks may need network/peer locks: sample before cs_main.
+    const bool has_peer = chainparams.GetChainType() != ChainType::REGTEST &&
+        m_options.has_mining_peer && m_options.has_mining_peer();
     LOCK(::cs_main);
     CBlockIndex* pindexPrev = m_chainstate.m_chain.Tip();
     // Mainnet templates require the independently qualified canonical history.
     // Regtest is deliberately isolated; unresolved networks remain fail-closed.
     if (chainparams.GetChainType() != ChainType::REGTEST) {
         auto& chainman = m_chainstate.m_chainman;
-        const bool has_peer = m_options.has_mining_peer && m_options.has_mining_peer();
         const bool loading = chainman.m_blockman.LoadingBlocks();
         const bool normal_ready = !loading && pindexPrev &&
             pindexPrev == chainman.m_best_header &&
@@ -158,7 +160,7 @@ std::unique_ptr<CBlockTemplate> BlockAssembler::CreateNewBlock()
             m_options.allow_stale_tip_recovery, GetTime());
         if (chainparams.GetChainType() != ChainType::MAIN ||
             (!normal_ready && !recovery_ready)) {
-            throw std::runtime_error("Aurzola: block production disabled pending canonical chain verification");
+            throw MiningReadinessUnavailable("Aurzola: block production disabled pending canonical chain verification");
         }
     }
     assert(pindexPrev != nullptr);

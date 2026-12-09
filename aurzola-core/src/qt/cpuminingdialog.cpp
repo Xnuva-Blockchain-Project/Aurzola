@@ -269,9 +269,10 @@ void CpuMiningPage::refresh()
     }
     const bool active=bool(m_session);
     const bool node_ready=m_node.context() && !m_node.shutdownRequested();
-    if (sample && node_ready) {
-        const auto network=node::GetCpuMiningNetworkStatus(*m_node.context());
+    if (sample || !node_ready) {
+        const auto network=node_ready?node::GetCpuMiningNetworkStatus(*m_node.context()):std::nullopt;
         if (network) {
+            if (!active) m_algorithm->setText(QString::fromStdString(network->algorithm));
             m_height->setText(QString::number(network->height));
             m_difficulty->setText(QString::number(network->difficulty,'g',6));
             m_subsidy->setText(BitcoinUnits::formatWithUnit(BitcoinUnit::BTC,network->next_subsidy));

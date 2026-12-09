@@ -1257,7 +1257,9 @@ public:
      * @param[out]  new_block A boolean which is set to indicate if the block was first received via this call
      * @returns     If the block was processed, independently of block validity
      */
-    bool ProcessNewBlock(const std::shared_ptr<const CBlock>& block, bool force_processing, bool min_pow_checked, bool* new_block) LOCKS_EXCLUDED(cs_main);
+    // Optional local-only admission predicate executes under cs_main before header admission.
+    // It must not acquire network locks or mutate consensus state.
+    bool ProcessNewBlock(const std::shared_ptr<const CBlock>& block, bool force_processing, bool min_pow_checked, bool* new_block, const std::function<bool()>& local_admission = {}) LOCKS_EXCLUDED(cs_main);
 
     /**
      * Process incoming block headers.
