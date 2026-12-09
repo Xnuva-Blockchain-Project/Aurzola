@@ -17,6 +17,16 @@
 #include <wallet/rpc/wallet.h>
 #include <wallet/wallet.h>
 #include <wallet/walletutil.h>
+#ifdef XNUVA_NATIVE_PROTECTED_CUSTODY
+#include <wallet/profundus_records.h>
+#include <node/context.h>
+#include <interfaces/chain.h>
+#include <validation.h>
+#include <addresstype.h>
+#include <util/strencodings.h>
+#include <algorithm>
+#include <limits>
+#endif
 
 #include <optional>
 #include <string_view>
@@ -901,6 +911,215 @@ RPCHelpMan abandontransaction();
 RPCHelpMan rescanblockchain();
 RPCHelpMan abortrescan();
 
+#ifdef XNUVA_NATIVE_PROTECTED_CUSTODY
+// Source-configured mainnet activation only. Never fall back to a fixture.
+static ChainstateManager& ProtectedProductionManager(CWallet& owner)
+{
+    if (!owner.HaveChain()) throw JSONRPCError(RPC_WALLET_ERROR,"Attached local wallet required");
+    auto* node=owner.chain().context();
+    if (!node || !node->chainman) throw JSONRPCError(RPC_MISC_ERROR,"Local chain unavailable");
+    auto& manager=*node->chainman;
+    LOCK(cs_main);
+    const auto& params=manager.GetConsensus();
+    const auto* tip=manager.ActiveTip();
+    if (manager.GetParams().GetChainType()!=ChainType::MAIN ||
+        params.hashGenesisBlock!=uint256{"3371d05fac15f3aa5ceb494538e736ea3b9fcb5c78613ef57c0abe3205ac44a3"} ||
+        !tip || !params.ShieldActiveAt(tip->nHeight) ||
+        manager.IsInitialBlockDownload() || tip!=manager.m_best_header || manager.m_interrupt ||
+        !(GetBlockScriptFlags(*tip,manager)&SCRIPT_VERIFY_WITNESS))
+        throw JSONRPCError(RPC_MISC_ERROR,"Aurzola mainnet Quantum Shield activation or synchronization held");
+    return manager;
+}
+static RPCHelpMan getprotectedaddress()
+{
+    return RPCHelpMan{"getprotectedaddress",
+        "Create or recover this wallet's single encrypted protected receiving record. Back up the wallet after creation. Available only after confirmed Aurzola mainnet Shield activation.",
+        {{"create",RPCArg::Type::BOOL,RPCArg::Optional::NO,"Explicitly create a new record; false recovers the existing record"}},
+        RPCResult{RPCResult::Type::STR,"","Network-specific protected receiving address (reused for this record)"},
+        RPCExamples{HelpExampleCli("getprotectedaddress","true")},
+        [&](const RPCHelpMan& self,const JSONRPCRequest& request)->UniValue {
+            auto owner=GetWalletForJSONRPCRequest(request);
+            if (!owner) return UniValue::VNULL;
+            auto& manager=ProtectedProductionManager(*owner);
+            const auto pair=self.Arg<bool>("create") ?
+                profundus::wallet_native::CreateRecord(manager,*owner) :
+                profundus::wallet_native::RecoverRecord(manager,*owner);
+            if (!pair) throw JSONRPCError(RPC_WALLET_ERROR,"Protected record unavailable; unlocked encrypted local descriptor wallet required");
+            const std::vector<unsigned char> commitment(pair->commitment.begin(),pair->commitment.end());
+            const CTxDestination destination=WitnessUnknown{2,commitment};
+            const auto address=EncodeDestination(destination);
+            if (address.empty() || GetScriptForDestination(DecodeDestination(address))!=(CScript()<<OP_2<<commitment))
+                throw JSONRPCError(RPC_INTERNAL_ERROR,"Protected address roundtrip failed");
+            return address;
+        }};
+}
+static RPCHelpMan createprotectedpayment()
+{
+    return RPCHelpMan{"createprotectedpayment",
+        "Construct an unsigned payment from explicitly selected protected outputs, returning any change to the same protected record. Does not sign or broadcast. Preview and approve the exact transaction before signing.",
+        {{"outputs",RPCArg::Type::ARR,RPCArg::Optional::NO,"Distinct protected outpoints",{
+            {"output",RPCArg::Type::OBJ,RPCArg::Optional::OMITTED,"Outpoint",{
+                {"txid",RPCArg::Type::STR_HEX,RPCArg::Optional::NO,"Transaction ID"},
+                {"vout",RPCArg::Type::NUM,RPCArg::Optional::NO,"Output index"}}}}},
+         {"address",RPCArg::Type::STR,RPCArg::Optional::NO,"Recipient address"},
+         {"amount",RPCArg::Type::AMOUNT,RPCArg::Optional::NO,"Exact recipient amount"},
+         {"fee",RPCArg::Type::AMOUNT,RPCArg::Optional::NO,"Exact total fee"}},
+        RPCResult{RPCResult::Type::STR_HEX,"","Unsigned transaction"},
+        RPCExamples{HelpExampleCli("createprotectedpayment","'[]' address 1 0.001")},
+        [&](const RPCHelpMan&,const JSONRPCRequest& request)->UniValue {
+            auto owner=GetWalletForJSONRPCRequest(request);
+            if (!owner) return UniValue::VNULL;
+            auto& manager=ProtectedProductionManager(*owner);
+            const auto& entries=request.params[0].getValues();
+            const auto& shield=manager.GetConsensus().quantum_shield;
+            if (!shield || !shield->Valid() || entries.empty() ||
+                entries.size()>profundus::tx::MAX_RECORDS ||
+                entries.size()>shield->block_limit/shield->protected_cost)
+                throw JSONRPCError(RPC_INVALID_PARAMETER,"Protected input count exceeds the active Shield authorization budget");
+            std::vector<COutPoint> points;
+            for (const auto& entry:entries) {
+                const auto txid=Txid::FromUint256(ParseHashV(entry["txid"],"txid"));
+                const auto n=entry["vout"].getInt<int64_t>();
+                if (n<0 || n>std::numeric_limits<uint32_t>::max())
+                    throw JSONRPCError(RPC_INVALID_PARAMETER,"Invalid output index");
+                points.emplace_back(txid,static_cast<uint32_t>(n));
+            }
+            const auto destination=DecodeDestination(request.params[1].get_str());
+            if (!IsValidDestination(destination)) throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY,"Invalid recipient address");
+            const auto payment=profundus::wallet_native::BuildProtectedPayment(manager,*owner,points,
+                GetScriptForDestination(destination),AmountFromValue(request.params[2]),AmountFromValue(request.params[3]));
+            if (!payment) throw JSONRPCError(RPC_WALLET_ERROR,"Protected payment construction failed");
+            return EncodeHexTx(CTransaction(*payment));
+        }};
+}
+
+static CMutableTransaction DecodeProtectedUnsigned(const JSONRPCRequest& request)
+{
+    CMutableTransaction tx;
+    if (!DecodeHexTx(tx,request.params[0].get_str(),true,true))
+        throw JSONRPCError(RPC_DESERIALIZATION_ERROR,"Invalid unsigned protected transaction");
+    return tx;
+}
+
+static RPCHelpMan previewprotectedspend()
+{
+    const std::string method="previewprotectedspend";
+    return RPCHelpMan{method,
+        "Preview an explicit unsigned protected mainnet spend. No signing or broadcast.",
+        {{"hex",RPCArg::Type::STR_HEX,RPCArg::Optional::NO,"Unsigned transaction"}},
+        RPCResult{RPCResult::Type::OBJ,"","Approval data",{
+            {RPCResult::Type::STR_HEX,"tip","Authenticated active tip"},
+            {RPCResult::Type::STR_HEX,"digest","Exact transaction commitment in byte order"},
+            {RPCResult::Type::STR_AMOUNT,"fee","Exact input minus output value"}}},
+        RPCExamples{HelpExampleCli(method,"hex")},
+        [](const RPCHelpMan&,const JSONRPCRequest& request)->UniValue {
+            auto owner=GetWalletForJSONRPCRequest(request);
+            if (!owner) return UniValue::VNULL;
+            auto& manager=ProtectedProductionManager(*owner);
+            const auto preview=profundus::wallet_native::PreviewSpend(manager,*owner,
+                CTransaction(DecodeProtectedUnsigned(request)));
+            if (!preview) throw JSONRPCError(RPC_WALLET_ERROR,"Protected spend preview unavailable");
+            UniValue result(UniValue::VOBJ);
+            result.pushKV("tip",preview->tip.GetHex());
+            result.pushKV("digest",HexStr(preview->transaction_digest));
+            result.pushKV("fee",ValueFromAmount(preview->fee));
+            return result;
+        }};
+}
+
+static RPCHelpMan signprotectedspend()
+{
+    const std::string method="signprotectedspend";
+    return RPCHelpMan{method,
+        "Approve the exact preview and fee cap, dual-sign and test native admission without broadcast.",
+        {{"hex",RPCArg::Type::STR_HEX,RPCArg::Optional::NO,"Exact unsigned transaction"},
+         {"tip",RPCArg::Type::STR_HEX,RPCArg::Optional::NO,"Preview tip"},
+         {"digest",RPCArg::Type::STR_HEX,RPCArg::Optional::NO,"Preview commitment"},
+         {"max_fee",RPCArg::Type::AMOUNT,RPCArg::Optional::NO,"Explicit maximum total fee"}},
+        RPCResult{RPCResult::Type::OBJ,"","Fully signed candidate",{
+            {RPCResult::Type::STR_HEX,"hex","Signed transaction"},
+            {RPCResult::Type::STR_HEX,"txid","Transaction identifier"}}},
+        RPCExamples{HelpExampleCli(method,"hex tip digest 0.001")},
+        [](const RPCHelpMan&,const JSONRPCRequest& request)->UniValue {
+            auto owner=GetWalletForJSONRPCRequest(request);
+            if (!owner) return UniValue::VNULL;
+            auto& manager=ProtectedProductionManager(*owner);
+            const auto tip=ParseHashV(request.params[1],"tip");
+            const auto bytes=ParseHexV(request.params[2],"digest");
+            profundus::tx::Digest digest{};
+            if(bytes.size()!=digest.size()) throw JSONRPCError(RPC_INVALID_PARAMETER,"Invalid preview digest");
+            std::copy(bytes.begin(),bytes.end(),digest.begin());
+            const auto fee=AmountFromValue(request.params[3]);
+            LOCK(cs_main);
+            const auto candidate=profundus::wallet_native::SignSpend(manager,*owner,
+                CTransaction(DecodeProtectedUnsigned(request)),tip,digest,fee);
+            if (!candidate) throw JSONRPCError(RPC_WALLET_ERROR,"Protected spend approval, fee, ownership or signing check failed");
+            auto tx=MakeTransactionRef(*candidate);
+            const auto admission=manager.ProcessTransaction(tx,true);
+            if (admission.m_result_type!=MempoolAcceptResult::ResultType::VALID)
+                throw JSONRPCError(RPC_VERIFY_REJECTED,admission.m_state.ToString());
+            UniValue result(UniValue::VOBJ);
+            result.pushKV("hex",EncodeHexTx(*tx));
+            result.pushKV("txid",tx->GetHash().ToString());
+            return result;
+        }};
+}
+
+
+static RPCHelpMan getprotectedwallet()
+{
+    return RPCHelpMan{"getprotectedwallet",
+        "Return verified protected inventory at the active tip. Locked, scanning or unavailable wallets return an error, not zero. Full historical coverage requires a successful rescan.",
+        {},
+        RPCResult{RPCResult::Type::OBJ,"","Verified tracked inventory",{
+            {RPCResult::Type::STR_HEX,"tip","Active chain tip"},
+            {RPCResult::Type::STR_AMOUNT,"available_verified","Available tracked value"},
+            {RPCResult::Type::STR_AMOUNT,"confirmed_reserved","Reserved tracked value"},
+            {RPCResult::Type::STR_AMOUNT,"confirmed_immature","Immature tracked value"},
+            {RPCResult::Type::STR_AMOUNT,"confirmed_unverified","Unverified value; zero in authenticated snapshots only"},
+            {RPCResult::Type::STR_AMOUNT,"pending_incoming","Pending tracked value"},
+            {RPCResult::Type::NUM,"tracked_outputs","Historical output references in native wallet"},
+            {RPCResult::Type::STR,"coverage","Full-rescan or unreconciled"},
+            {RPCResult::Type::NUM,"max_payment_inputs","Maximum inputs per payment under the active verification budget"},
+            {RPCResult::Type::ARR,"spendable","Verified available payment inputs",{
+                {RPCResult::Type::OBJ,"","Outpoint",{
+                    {RPCResult::Type::STR_HEX,"txid","Transaction identifier"},
+                    {RPCResult::Type::NUM,"vout","Output index"},
+                    {RPCResult::Type::STR_AMOUNT,"amount","Confirmed available amount"}}}}}}},
+        RPCExamples{HelpExampleCli("getprotectedwallet","")},
+        [](const RPCHelpMan&,const JSONRPCRequest& request)->UniValue {
+            auto owner=GetWalletForJSONRPCRequest(request);
+            if (!owner) return UniValue::VNULL;
+            auto& manager=ProtectedProductionManager(*owner);
+            owner->BlockUntilSyncedToCurrentChain();
+            const auto inventory=profundus::wallet_native::InspectTracked(manager,*owner);
+            if (!inventory) throw JSONRPCError(RPC_WALLET_ERROR,"Verified protected inventory unavailable");
+            const auto& balance=inventory->balance;
+            UniValue out(UniValue::VOBJ),spendable(UniValue::VARR);
+            out.pushKV("tip",balance.tip.GetHex());
+            out.pushKV("available_verified",ValueFromAmount(balance.available_verified));
+            out.pushKV("confirmed_reserved",ValueFromAmount(balance.confirmed_reserved));
+            out.pushKV("confirmed_immature",ValueFromAmount(balance.confirmed_immature));
+            out.pushKV("confirmed_unverified",ValueFromAmount(balance.confirmed_unverified));
+            out.pushKV("pending_incoming",ValueFromAmount(balance.pending_incoming));
+            out.pushKV("tracked_outputs",static_cast<uint64_t>(inventory->tracked_outputs));
+            out.pushKV("coverage",inventory->full_rescan_covered?"full-rescan":"unreconciled");
+            for (const auto& [point,amount]:inventory->spendable) {
+                UniValue item(UniValue::VOBJ);
+                item.pushKV("txid",point.hash.ToString());
+                item.pushKV("vout",point.n);
+                item.pushKV("amount",ValueFromAmount(amount));
+                spendable.push_back(item);
+            }
+            const auto& shield=manager.GetConsensus().quantum_shield;
+            out.pushKV("max_payment_inputs",std::min<uint64_t>(
+                shield->block_limit/shield->protected_cost,profundus::tx::MAX_RECORDS));
+            out.pushKV("spendable",spendable);
+            return out;
+        }};
+}
+#endif
+
 std::span<const CRPCCommand> GetWalletRPCCommands()
 {
     static const CRPCCommand commands[]{
@@ -925,6 +1144,13 @@ std::span<const CRPCCommand> GetWalletRPCCommands()
         {"wallet", &gettransaction},
         {"wallet", &getbalances},
         {"wallet", &getwalletinfo},
+#ifdef XNUVA_NATIVE_PROTECTED_CUSTODY
+        {"wallet", &getprotectedaddress},
+        {"wallet", &createprotectedpayment},
+        {"wallet", &previewprotectedspend},
+        {"wallet", &signprotectedspend},
+        {"wallet", &getprotectedwallet},
+#endif
         {"wallet", &importdescriptors},
         {"wallet", &importprunedfunds},
         {"wallet", &keypoolrefill},

@@ -3530,6 +3530,7 @@ static RPCHelpMan getquantumshieldinfo()
             UniValue result{UniValue::VOBJ};
             result.pushKV("schema_version", 2);
             bool active=false;
+            bool synchronized=false;
             int activation_height=-1;
             {
                 LOCK(cs_main);
@@ -3540,6 +3541,7 @@ static RPCHelpMan getquantumshieldinfo()
                 const auto& params=chainman.GetConsensus();
                 if (params.quantum_shield) activation_height=params.quantum_shield->height;
                 active=tip && params.ShieldActiveAt(tip->nHeight);
+                synchronized=tip && tip==chainman.m_best_header && !chainman.IsInitialBlockDownload() && !chainman.m_interrupt;
                 result.pushKV("fixture_enforcement_enabled",
                     chainman.GetParams().GetChainType()==ChainType::REGTEST &&
                     chainman.m_options.profundus_regtest_enforcement);
@@ -3573,9 +3575,13 @@ static RPCHelpMan getquantumshieldinfo()
             result.pushKV("provider_available", false);
 #endif
             result.pushKV("consensus_integrated", active);
-            result.pushKV("protected_receiving_enabled", false);
-            result.pushKV("protected_spending_enabled", false);
-            result.pushKV("notice", active?"Consensus authorization active; native receiving and spending RPC exposure still held. Legacy outputs are not automatically protected.":"Production receiving and spending remain held until reviewed activation and native wallet integration. Existing ordinary outputs are not automatically protected.");
+            bool wallet_enabled=false;
+#if defined(AURZOLA_ENABLE_QUANTUMSHIELD) && defined(AURZOLA_QUANTUMSHIELD_WALLET_CANDIDATE)
+            wallet_enabled=active && synchronized && provider_available;
+#endif
+            result.pushKV("protected_receiving_enabled",wallet_enabled);
+            result.pushKV("protected_spending_enabled",wallet_enabled);
+            result.pushKV("notice",wallet_enabled?"Mainnet protected wallet interfaces available; unlocked encrypted wallet, explicit approval and backup required. Legacy outputs are not automatically protected.":"Production receiving and spending held pending activation, synchronization and provider availability. Existing ordinary outputs are not automatically protected.");
             return result;
         }
     };

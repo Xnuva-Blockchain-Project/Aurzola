@@ -167,3 +167,16 @@ namespace profundus::wallet_native {
 [[nodiscard]] std::optional<wallet_lab::OwnershipSnapshot> InspectOutputs(
     ChainstateManager& manager,::wallet::CWallet& owner,const std::vector<COutPoint>& points) noexcept;
 } // namespace profundus::wallet_native
+
+namespace profundus::wallet_native {
+struct TrackedInventory {
+    wallet_lab::OwnershipSnapshot balance;
+    size_t tracked_outputs{};
+    bool full_rescan_covered{false};
+    std::vector<std::pair<COutPoint,CAmount>> spendable;
+};
+// One authenticated active-tip snapshot; incomplete coverage is explicit.
+// No ordinary wallet balance or automatic input selection.
+[[nodiscard]] std::optional<TrackedInventory> InspectTracked(
+    ChainstateManager& manager,::wallet::CWallet& owner) noexcept;
+}

@@ -815,3 +815,83 @@ std::optional<wallet_lab::OwnershipSnapshot> InspectOutputs(ChainstateManager& m
 }
 }
 
+
+namespace profundus::wallet_native {
+std::optional<TrackedInventory> InspectTracked(ChainstateManager& manager,::wallet::CWallet& owner) noexcept
+{
+    try {
+        LOCK(cs_main);
+        TRY_LOCK(owner.cs_wallet,wallet_lock);
+        if (!wallet_lock || owner.IsScanning()) return {};
+        const auto record=NativeRecord(manager,owner);
+        if (!record) return {};
+        const auto script=CScript()<<OP_2<<std::vector<unsigned char>(record->commitment.begin(),record->commitment.end());
+        if (owner.IsMine(script)) return {};
+        const bool verified=owner.WithEncryptionKey([&](const ::wallet::CKeyingMaterial& master){
+            ::wallet::CKeyingMaterial wrap;
+            return Unwrap(*record,master,wrap).has_value();
+        });
+        if (!verified) return {};
+        auto& cs=manager.ActiveChainstate();
+        auto* tip=cs.m_chain.Tip();
+        auto* pool=cs.GetMempool();
+        if (!tip || !pool || owner.GetLastBlockHash()!=tip->GetBlockHash()) return {};
+        TrackedInventory result{wallet_lab::OwnershipSnapshot{tip->GetBlockHash()}};
+        std::set<COutPoint> seen;
+        CAmount total{};
+        auto add=[&](CAmount& bucket,CAmount value) {
+            if (!MoneyRange(value) || value>MAX_MONEY-total) return false;
+            total+=value; bucket+=value; return true;
+        };
+        LOCK(pool->cs);
+        const auto inspect=[&](const COutPoint& point) {
+            if (!seen.insert(point).second) return true;
+            const auto coin=cs.CoinsTip().GetCoin(point);
+            const bool reserved=pool->GetConflictTx(point)!=nullptr;
+            if (coin && !coin->IsSpent() && coin->out.scriptPubKey==script) {
+                if (coin->IsCoinBase() && int64_t{tip->nHeight}+1-coin->nHeight<COINBASE_MATURITY)
+                    return add(result.balance.confirmed_immature,coin->out.nValue);
+                if (reserved || owner.IsLockedCoin(point))
+                    return add(result.balance.confirmed_reserved,coin->out.nValue);
+                if (!add(result.balance.available_verified,coin->out.nValue)) return false;
+                if (coin->out.nValue>0) result.spendable.emplace_back(point,coin->out.nValue);
+                return true;
+            }
+            const auto pending=pool->get(point.hash);
+            if (pending && point.n<pending->vout.size() && pending->vout[point.n].scriptPubKey==script && !reserved)
+                return add(result.balance.pending_incoming,pending->vout[point.n].nValue);
+            ++result.balance.absent_or_unrelated;
+            return true;
+        };
+        for (const auto& [id,wtx]:owner.mapWallet) {
+            if (!wtx.tx) return {};
+            for (uint32_t n=0;n<wtx.tx->vout.size();++n) {
+                if (wtx.tx->vout[n].scriptPubKey!=script) continue;
+                ++result.tracked_outputs;
+                if (!inspect(COutPoint(id,n))) return {};
+            }
+        }
+        // Include pending credits not yet delivered to the wallet notification queue.
+        for (const auto& ref:pool->entryAll()) {
+            const auto& pending=ref.get().GetTx();
+            for (uint32_t n=0;n<pending.vout.size();++n) {
+                if (pending.vout[n].scriptPubKey==script && !inspect(COutPoint(pending.GetHash(),n))) return {};
+            }
+        }
+        std::sort(result.spendable.begin(),result.spendable.end(),
+            [](const auto& a,const auto& b){return a.first<b.first;});
+        CAmount available{0};
+        for (const auto& entry:result.spendable) {
+            if (entry.second>MAX_MONEY-available) return {};
+            available+=entry.second;
+        }
+        if (available!=result.balance.available_verified) return {};
+        std::pair<CScript,uint256> coverage;
+        auto batch=owner.GetDatabase().MakeBatch();
+        const auto* covered=batch->Read(std::string{"aurzola-protected-coverage-v1"},coverage) &&
+            coverage.first==script ? manager.m_blockman.LookupBlockIndex(coverage.second):nullptr;
+        result.full_rescan_covered=covered && cs.m_chain.Contains(covered);
+        return result;
+    } catch (...) {return {};}
+}
+}
