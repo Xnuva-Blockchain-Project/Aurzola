@@ -15,7 +15,10 @@ This is a source-backed identity reference, not production qualification or a ne
 | Original base subsidy / halving | 10 AUZV / 210000 blocks |
 | Coinbase maturity | 20 blocks |
 | Historical monetary range constant | 4,200,000 AUZV |
-| Historical recovery boundary | 18000 |
+| Approved recovery activation (not yet activated, owner report) | 18000; Scrypt |
+| Approved recovery allocation | 4,931 outputs × 10 AUZV = 49,310 AUZV |
+| Recovery advance offset | 192,000 blocks of subsidy deductions; no increase to ceiling |
+| Last Scrypt block | 18999 |
 | Candidate RandomX activation / epoch | 19000 / 2048 blocks |
 | Historical signing domain | Europa Signed Message: followed by newline |
 | Candidate mainnet Base58 prefixes | public 34; script 5 and 33; secret 161 |
@@ -29,3 +32,5 @@ The monetary range constant is not proof of cumulative issuance. Preserve the hi
 Quantum Shield is a mandatory final release gate; the current candidate build option does not establish production activation. Future integration must preserve legacy history and use separately reviewed forward-compatible activation. Uminta is an engineering reference, not a donor of its genesis, monetary policy, staking or network identity. Modernising Aurzola does not reset or convert the chain; separate voluntary legacy-to-Uminta swap arrangements are outside this specification.
 
 GitHub is authoritative for this development programme; Forgejo is backup. No live deployment, treasury changes or release claims are authorised by documentation.
+
+Owner clarification, 9 December 2026: preserve the approved Europa recovery allocation; no new restitution programme. ASIC-assisted Scrypt recovery remains the planned temporary operational route to restore normal retargeting before the separately configured RandomX transition. Current live height, difficulty and recovery readiness require fresh operational evidence. No ASIC start, deployment or consensus alteration is authorised by this entry.
