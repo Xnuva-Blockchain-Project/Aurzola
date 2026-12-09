@@ -141,6 +141,9 @@ public:
 
     QString getWalletName() const;
     QString getDisplayName() const;
+#ifdef AURZOLA_NATIVE_CPU_MINING
+    void setDisplayAlias(const QString& alias);
+#endif
 
     bool isMultiwallet() const;
 

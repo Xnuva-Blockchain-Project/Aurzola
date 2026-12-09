@@ -3,6 +3,10 @@
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
 #include <qt/walletmodel.h>
+#ifdef AURZOLA_NATIVE_CPU_MINING
+#include <powwalletgui.h>
+#include <chainparams.h>
+#endif
 
 #include <qt/addresstablemodel.h>
 #include <qt/clientmodel.h>
@@ -581,8 +585,21 @@ QString WalletModel::getWalletName() const
 
 QString WalletModel::getDisplayName() const
 {
+#ifdef AURZOLA_NATIVE_CPU_MINING
+    return xnuva::powgui::walletDisplayName(
+        QString::fromStdString(Params().GetConsensus().hashGenesisBlock.GetHex())+QStringLiteral(":")+getWalletName(),
+        GUIUtil::WalletDisplayName(getWalletName()));
+#else
     return GUIUtil::WalletDisplayName(getWalletName());
+#endif
 }
+#ifdef AURZOLA_NATIVE_CPU_MINING
+void WalletModel::setDisplayAlias(const QString& alias)
+{
+    xnuva::powgui::saveWalletDisplayName(
+        QString::fromStdString(Params().GetConsensus().hashGenesisBlock.GetHex())+QStringLiteral(":")+getWalletName(),alias);
+}
+#endif
 
 bool WalletModel::isMultiwallet() const
 {

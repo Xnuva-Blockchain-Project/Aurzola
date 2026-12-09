@@ -13,6 +13,7 @@
 #include <QUrl>
 #include <QLineEdit>
 #include <stdexcept>
+#include <array>
 #endif
 
 #include <qt/currency_units.h>
@@ -586,6 +587,22 @@ void BitcoinGUI::createMenuBar()
         file->addAction(m_close_wallet_action);
         file->addAction(m_close_all_wallets_action);
 #ifdef AURZOLA_NATIVE_CPU_MINING
+        file->addAction(tr("Rename wallet display name..."),this,[this]{
+            auto* model=walletFrame?walletFrame->currentWalletModel():nullptr;
+            if(!model || isPrivacyModeActivated() || m_node.shutdownRequested())return;
+            const auto name=model->getWalletName();
+            bool ok=false;
+            const auto alias=QInputDialog::getText(this,tr("Wallet display name"),
+                tr("Display name (empty resets to original; wallet file is unchanged):"),
+                QLineEdit::Normal,model->getDisplayName(),&ok);
+            auto* current=walletFrame?walletFrame->currentWalletModel():nullptr;
+            if(!ok || !current || current!=model || current->getWalletName()!=name || m_node.shutdownRequested() || isPrivacyModeActivated())return;
+            current->setDisplayAlias(alias);
+            const int index=m_wallet_selector->findData(QVariant::fromValue(current));
+            if(index>=0)m_wallet_selector->setItemText(index,current->getDisplayName());
+            if(m_shield)m_shield->invalidate();
+            updateWindowTitle();
+        });
         file->addAction(tr("Quantum Shield Help"),this,[this]{xnuva::powgui::showShieldGuide(this);});
         file->addAction(tr("Quantum Shield receiving address..."),this,[this] {
             auto* model=walletFrame?walletFrame->currentWalletModel():nullptr;

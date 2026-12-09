@@ -74,7 +74,7 @@ std::optional<xnuva::powgui::MiningSnapshot> CpuMiningPage::snapshot()
     using namespace std::chrono_literals;
     const bool node_live=m_node.context() && !m_node.shutdownRequested();
     if(m_network_query.valid() && m_network_query.wait_for(0s)==std::future_status::ready) {
-        try {m_network=m_network_query.get();} catch(...) {m_network={};}
+        try {m_network=m_network_query.get();m_sample_age.restart();} catch(...) {m_network={};m_sample_age.invalidate();}
         m_sample_clock.restart();
     }
     if(node_live && !m_network_query.valid() && (m_sample_clock.elapsed()>=1000 || m_network.height.isEmpty())) {
@@ -116,11 +116,13 @@ std::optional<xnuva::powgui::MiningSnapshot> CpuMiningPage::snapshot()
     auto* model=node_live?m_wallet():nullptr;
     result.active=bool(m_session);
     result.ready=node_live && !result.active && model && m_network.ready &&
-        !model->wallet().privateKeysDisabled() && !model->wallet().hasExternalSigner();
+        !model->wallet().privateKeysDisabled() && !model->wallet().hasExternalSigner() &&
+        m_sample_age.isValid() && m_sample_age.elapsed()<3000;
     if(!result.active)result.algorithm=m_network.algorithm;
     result.rewardWallet=m_masked()?tr("Hidden"):result.active?m_reward_wallet_name:
         model?model->getDisplayName():tr("No wallet loaded");
     result.rewards=m_masked()?tr("Hidden"):BitcoinUnits::formatWithUnit(BitcoinUnit::BTC,m_reward_total);
-    if(node_live){result.height=m_network.height;result.difficulty=m_network.difficulty;result.nextSubsidy=m_network.subsidy;}
+    if(node_live && m_sample_age.isValid() && m_sample_age.elapsed()<3000){result.height=m_network.height;result.difficulty=m_network.difficulty;result.nextSubsidy=m_network.subsidy;}
+    else {result.height.clear();result.difficulty.clear();result.nextSubsidy.clear();if(!result.active)result.algorithm.clear();}
     return result;
 }

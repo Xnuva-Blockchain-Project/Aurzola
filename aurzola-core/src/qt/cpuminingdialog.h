@@ -39,7 +39,7 @@ private:
     std::unique_ptr<xnuva::powgui::CpuMiningPage> m_page;
     std::future<NetworkSample> m_network_query;
     NetworkSample m_network;
-    QElapsedTimer m_sample_clock,m_elapsed,m_stop_elapsed;
+    QElapsedTimer m_sample_clock,m_sample_age,m_elapsed,m_stop_elapsed;
     xnuva::powgui::MiningSnapshot m_last;
     QString m_reward_wallet_name;
     CAmount m_reward_total{0};
