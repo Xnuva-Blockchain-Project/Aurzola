@@ -4,20 +4,26 @@ Part of the XNUVA Blockchain Project.
 
 ## Development status
 
-Aurzola Transition Release 2 continues the modernisation
-of the historical Europa (ERA) cryptocurrency.
+Aurzola Profundus (Transition Release 3 development, `1.0.0-transition3-dev`)
+continues the historical Europa (ERA) blockchain. The current programme
+is documentation and engineering reconciliation; no production release
+is approved. See the [technical specification](programme/docs/AURZOLA-TECHNICAL-SPECIFICATION.md).
 
 [Transition Release 1](https://github.com/Xnuva-Blockchain-Project/Aurzola/releases/tag/v1.0.0-rc1)
 is the unstable experimental "Frankenstein" release: non-mining node testing only.
-Retain existing Europa wallets and mining installations until Release 2 is qualified.
+Retain existing Europa wallets and mining installations until a replacement is independently qualified and approved.
 
-See [the Release 2 requirements register](programme/docs/AURZOLA-TR2-REGISTER.md)
-and [installation guide](INSTALL).
+See the [Profundus register](programme/docs/AURZOLA-TR3-PROFUNDUS-REGISTER.md),
+[branding checkpoint](programme/docs/AUZ-R01G-BRANDING-CHECKPOINT.md),
+[documentation reconciliation](programme/docs/AUZ-R01H-DOCUMENTATION-REGISTER.md)
+and [installation guide](INSTALL). The Release 2 register is historical evidence.
 
 The development objective is a qualified production release.
 
 The current development source is not approved for production deployment.
-Mainnet block-template creation remains disabled pending qualification.
+Mainnet template creation is conditionally permitted by the source's canonical-chain,
+peer and synchronisation interlocks. This is not authorisation to deploy or mine
+with this development branch.
 
 ## Project identity
 
@@ -47,7 +53,7 @@ monetary qualification before production deployment.
 
 ## Monetary policy
 
-- Maximum lifetime issuance: 4,200,000 AUZV.
+- Historical issuance ceiling objective and `MAX_MONEY` range constant: 4,200,000 AUZV; lifetime issuance including recovery requires independent reconciliation.
 - Original base subsidy: 10 AUZV.
 - Mainnet subsidy halving interval: 210,000 blocks.
 - Coinbase maturity: 20 blocks.
@@ -66,7 +72,9 @@ No adaptive lost-coin emission is activated by this release.
 - Shared modular localisation infrastructure.
 - Independent software development and release lifecycle.
 
-RandomX mainnet activation remains disabled.
+The development candidate configures a forward-only RandomX switch at height
+19,000, after the historical recovery boundary at 18,000. This is not evidence
+of live activation or permission to deploy.
 
 Future development follows an independent project roadmap,
 with selectively reviewed upstream security improvements
@@ -74,8 +82,8 @@ and continued upstream attribution.
 
 ## Engineering status
 
-The preserved functional development foundation achieved
-156 cumulative regression passes across development builds.
+Earlier development builds recorded 156 cumulative regression passes; this is
+historical evidence, not a count of current-candidate tests.
 
 This does not constitute qualification of the final
 branded release candidate.
@@ -97,11 +105,11 @@ migration research are historical references, not the active application.
 
 Active development branch:
 
-modernisation/aurzola-transition-release-2
+development/aurzola-r01-branding
 
-Preserved functional foundation:
-
-20fc7ddd5933ffe6770b54f4815f93e368213f85
+Preserved historical functional foundation: `20fc7ddd5933ffe6770b54f4815f93e368213f85`.
+Selected Profundus reconciliation baseline: `20fb6063a59fafa989847276bceb522b8d6c82af`.
+See the [documentation index](aurzola-core/doc/README.md) before using inherited material.
 
 ## Historical repository
 

@@ -1,20 +1,24 @@
-Aurzola Core — Transition Release 2 DEVELOPMENT ONLY
+Aurzola Core — Profundus / Transition Release 3 DEVELOPMENT ONLY
 
 The active application source is aurzola-core/, not the inherited root src/.
 Do not build the inherited TaoCoin makefiles for Aurzola deployment.
 
-Linux development build (CMake, compiler and dependency requirements):
+Illustrative Linux development build (not a qualified release recipe).
+Use an unused build directory, CMake >= 3.22, a supported C++20 compiler,
+and the reviewed toolchain and pinned dependencies. Check available resources
+before building; do not compete with live mining or qualification workloads.
     git submodule update --init --recursive
-    cmake -S aurzola-core -B build-aurzola -DENABLE_IPC=OFF -DTAO_ENABLE_RANDOMX=ON -DBUILD_GUI=ON
+    cmake -S aurzola-core -B build-aurzola -DENABLE_IPC=ON -DXNUVA_ENABLE_RANDOMX=ON -DAURZOLA_NATIVE_CPU_MINING=ON -DBUILD_GUI=ON -DBUILD_TESTS=ON -DINSTALL_MAN=OFF
     cmake --build build-aurzola --parallel 2
     ctest --test-dir build-aurzola --output-on-failure
 
 See aurzola-core/doc/build-unix.md and aurzola-core/doc/dependencies.md
 for upstream dependency guidance. The full regression qualification also
-requires the pinned external test dataset; see programme/docs/AURZOLA-TR2-REGISTER.md.
+requires the pinned external test dataset; see programme/docs/AURZOLA-TR3-PROFUNDUS-REGISTER.md and the technical specification.
+The inherited platform guides are dependency references, not Aurzola runbooks.
 
 Install the build into a disposable staging prefix before system installation:
-    cmake --install build-aurzola --prefix "$HOME/aurzola-tr2-staging"
+    cmake --install build-aurzola --prefix "$HOME/aurzola-profundus-staging"
 
 For a headless build use -DBUILD_GUI=OFF.
 Mainnet P2P: 11342. RPC: 11341 (loopback only by default).
@@ -22,7 +26,10 @@ Default Unix data directory: ~/.aurzola.
 Default PID file: aurzolad.pid; explicit -pid overrides remain supported.
 
 Do not overwrite Europa wallets or data. Do not run development binaries
-against production wallet data. Mainnet mining is disabled. RandomX build
-support does not activate RandomX on mainnet.
+against production wallet data. Do not deploy or mine with this unqualified candidate. Mainnet template creation
+is guarded by chain-identity interlocks; the configured RandomX transition at
+19000 is distinct from build support and live deployment authorisation.
+Quantum Shield candidate modules require a separate reviewed build/provider
+configuration; this example is not full production qualification.
 
 See programme/docs/AURZOLA-TR2-NODE.md for isolated node deployment.

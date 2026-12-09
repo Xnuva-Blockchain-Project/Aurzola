@@ -1,7 +1,8 @@
 # Aurzola Core security policy
 
-Transition Release 1 is an unstable experimental pre-release and Transition
-Release 2 is under development. Neither is approved for production wallet use.
+Transition Release 1 was an unstable experimental pre-release. The current
+Profundus / Transition Release 3 development candidate is not approved for
+production wallet use.
 
 For non-sensitive defects use https://github.com/Xnuva-Blockchain-Project/Aurzola/issues.
 For a vulnerability, do not post exploit details, credentials or private

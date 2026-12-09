@@ -1,6 +1,7 @@
 # Aurzola Core modernised application source
 
-Development source for Aurzola Transition Release 2.
+Development source for Aurzola Profundus (Transition Release 3).
+See the [technical specification](../programme/docs/AURZOLA-TECHNICAL-SPECIFICATION.md).
 
 Active source path: `aurzola-core/` within the repository.
 
@@ -41,8 +42,9 @@ Preserved Aurzola functional foundation:
 - Original monetary schedule and issuance ceiling.
 - Independently qualified legacy recovery mechanism.
 
-RandomX is enabled for isolated development qualification,
-not mainnet activation.
+The development source configures RandomX at mainnet height 19000,
+following recovery at 18000. Live deployment and activation remain gated.
+Mainnet template creation is subject to canonical-chain interlocks.
 
 ## Shared components
 
