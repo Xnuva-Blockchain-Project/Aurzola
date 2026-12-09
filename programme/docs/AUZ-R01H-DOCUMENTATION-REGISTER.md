@@ -1,6 +1,6 @@
 # AUZ-R01H — Documentation reconciliation register
 Date: 2026-12-09. Inventory checkpoint: 94e7e6aa11131ede08b12676be151d110f8321ef.
-Status: inventory complete; authoritative entry points corrected and high-priority donor/developer references classified. Final dependency and documentation checks pending.
+Status: reviewed documentation reconciliation closed at source level; residual factual review and candidate-derived release documentation remain open. No production approval.
 
 Operator scan: 444 tracked text candidates, 337 matched, zero unreadable. The broad selector included CMakeLists.txt and seed data; matches are not defects or a precise document count.
 
@@ -13,7 +13,7 @@ Remaining review:
 - Seed lists and CMake matches: separate code/data review, not documentation defects.
 - Canonical manuals and executable-help-derived documentation require candidate build and package qualification.
 
-R02 remains on hold pending documentation review. No production state or executable source changes.
+R02 read-only engineering intake may proceed following the reviewed documentation checkpoint. No production state or executable source changes.
 
 ## Donor-document classification batch
 
@@ -34,3 +34,13 @@ The operator confirmed the 0e782c6 checkpoint with a clean checkout; the cumulat
 At 0e782c6, aurzola-core/src/kernel/chainparams.cpp explicitly sets mainnet fixed seeds and clears DNS seeds; regtest clears both. The file does not include or refer to chainparamsseeds.h or chainparams_seed_* arrays. src/kernel/chainparams.h exposes the configured vectors via FixedSeeds() and DNSSeeds(); src/net.cpp consumes these accessors. The inherited seed-generation utility still reads four Bitcoin network lists and emits a Bitcoin header. The README now prohibits using that workflow for Aurzola. This establishes that the inspected runtime path does not directly consume the donor arrays, not that all build, maintenance or packaging paths have been excluded. Obtain a repository-wide dependency inventory before closing the issue. Do not change peer data or historical ERA ports in this documentation phase.
 
 R01H closure requires recording the remaining dispositions, checking the final source diff and preserving open candidate-generated documentation requirements. No claim that every unflagged sentence is independently verified.
+
+## Final source-level disposition — 9 December 2026
+
+Operator confirmed 403b68c6ed95e2b74957854948dfae6b60822a16, clean working tree, and final active-core seed dependency inventory. The cumulative comparison with 94e7e6aa11131ede08b12676be151d110f8321ef contains 86 files, 286 insertions and 41 deletions before this closure record. Independent GitHub comparison confirms all 86 paths are documentation (Markdown, text or INSTALL). No executable source changed during R01H.
+
+The scoped git grep over aurzola-core, excluding the generated header itself, found references only in contrib/seeds/README.md and contrib/seeds/generate-seeds.py. Combined with inspection of the chain parameter constructors and net.cpp, the active-source seed dependency concern is resolved in that scope. Preserve the unused donor lists and generator as historical material; do not run the generator for Aurzola. Root historical source, external tooling and actual package contents were not covered by this grep; package inspection remains required.
+
+The reviewed current identity, primary documentation, high-priority inherited instructions and dated engineering contradictions are reconciled. This closes the bounded source-level R01H exercise, not an exhaustive sentence-by-sentence verification of every tracked document. Carry forward remaining factual review, canonical manuals, help-generated configuration and completion scripts, platform runbooks and actual package qualification. No historical test evidence is upgraded to a current-candidate pass. R01G compiled tests, native snapshot regeneration and Forgejo backup synchronisation remain open.
+
+R02: compare Aurzola against an exact Uminta source checkpoint, retaining pure PoW, historical Europa genesis, ports, monetary rules, chain and wallet continuity. No wholesale rebase, PoS, live activation, treasury changes or modification of Uminta. Quantum Shield remains a mandatory final release gate. Do not repeat completed source branding checks unless affected by a later change.
