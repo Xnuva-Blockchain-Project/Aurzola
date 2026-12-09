@@ -206,3 +206,27 @@ The integrated runner contract passed run 47000320584 at a6a6decd. Inspection of
 ## T620 localisation clean-tree correction (3 December 2026)
 
 T620 compiled all native, GUI and diagnostic binaries at 226d7298. Post-build verification refused five untracked Python bytecode files under modules/localisation/tools/__pycache__; localisation HEAD matched 73233b44 and no tracked files changed. Preserve original evidence and resume existing binaries after removing only generated caches. Commit 1364de4 disables bytecode throughout the integrated runner. The independent Localisation module now also enforces PYTHONDONTWRITEBYTECODE and Python -B in its actual CMake resource command (new gitlink e78d15a0db30585363ff8e4363e07c20d72c1c45), so standalone and ordinary native builds do not depend on the runner environment. No relaxation of clean-tree verification, translations, consensus, cryptography or Phoenix changes. New revision GUI qualification pending; do not modify the active T620 checkout mid-campaign.
+
+## AUZ-R02F-A — consolidated Linux compilation evidence (9 December 2026)
+
+**Disposition: compilation PASS; mainnet operational qualification outstanding; production deployment held.** This checkpoint supersedes earlier build-pending dispositions only within the scope of the consolidated build. It does not close historical validation, consensus activation, security, wallet or operational gates.
+
+Executable source: `a641695600949409a4a3ac7b9aa49212d9633f91` on `development/aurzola-r01-branding`. Independent PoW GUI module pin: `4fbd7bfeef4a1e98b5d8c13b6b630056ce9cb279`. Operator reports 100% successful Linux x86-64 incremental compilation on Ubuntu 22.04 (meadcrown-MS-7B79), using aurzola-core/, OpenSSL 3.5.10, Cap'n Proto 1.5.0, Qt 6 and pinned modules. SignalInterrupt header correction `56afdb9dffa9a2eac1d27695eac93f796fd64fb8` and Qt AUTOMOC correction at the executable checkpoint are closed in compilation scope.
+
+Native CPU mining, RandomX, Quantum Shield, wallet, Qt GUI, localisation, IPC and build preflight were included; production candidate declaration disabled. Core regression execution excluded; dependency test executables compiled automatically are not evidence of test execution.
+
+Operator-supplied SHA-256 evidence (not independently rehashed remotely):
+
+| Executable | SHA-256 |
+|---|---|
+| aurzola-wallet | `0ce605b6a428fc0397218d7d51e9563a87516f6528ad227a9425e1bfcac5ede0` |
+| aurzola-cli | `e673cfec58293861b3f01a716aedfa74c5ed2dd80e18b6fb08f611d9a8db1358` |
+| aurzola-node | `fa0b72e51c75792862e82955ffdfa85ddc6ce94eda1c725b89649f1bc9ef0fdc` |
+| aurzola-gui | `013a87d45e17a17575cd29f6342d08995faf52fe75f8a3f619f873182b1937cf` |
+| aurzola | `e7c892ff8a6e046bd5a23f7926fec08006373a0f893e5ec1679a49a206d465c9` |
+| aurzola-qt | `dc9e02a29296481d5796fd0d645d39c7f95817eec11c3e1036ca18a593194438` |
+| aurzolad | `d96bf03d4aa5e3603950ebd70f6747b60f11eb3d92448a1b6eb7eb320e64b2d5` |
+
+Preserve `$HOME/aurzola-native-build.jaK1rk/bin` and operator logs `$HOME/aurzola-r02f-build.log`, `$HOME/aurzola-r02f-build-02.log`, `$HOME/aurzola-r02f-build-03.log`. Source checkout: `$HOME/aurzola-branding.qioNcA/source`. No rebuild solely for documentation changes. Verify binary provenance and runtime dependencies during subsequent preparation.
+
+Next: AUZ-R02F-B focused read-only reconciliation of actual historical identity, stale-tip recovery, peer safeguards, Quantum Shield activation compatibility and wallet/payment/GUI lifecycle; then AUZ-R03 controlled mainnet node preparation subject to owner approval. No repeated broad regtest campaign, no PoS, no main merge, no activation or mining start authorised by this record. Preserve the approved recovery allocation at 18,000, RandomX activation at 19,000, monetary cap and historical chain. Quantum Shield production activation height and resource limits remain unassigned. Preserve Uminta's independent running mainnet qualification. Golden Standard mainnet acceptance and 48-hour sustained operation remain mandatory for production release.
