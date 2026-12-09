@@ -252,10 +252,10 @@ namespace {
 // This class is compiled as part of the test framework.
 // The reference was reproduced in two isolated native
 // executions during Aurzola Foundation Batch E.
-class DenzuveSnapshotTestParams final : public CChainParams
+class AurzolaSnapshotTestParams final : public CChainParams
 {
 public:
-    explicit DenzuveSnapshotTestParams(
+    explicit AurzolaSnapshotTestParams(
         const CChainParams& native)
         : CChainParams(native)
     {
@@ -279,11 +279,11 @@ public:
 ChainTestingSetup::ChainTestingSetup(const ChainType chainType, TestOpts opts)
     : BasicTestingSetup(chainType, opts)
 {
-    if (opts.denzuve_snapshot_reference) {
+    if (opts.aurzola_snapshot_reference) {
         Assert(chainType == ChainType::REGTEST);
 
         m_test_chainparams =
-            std::make_unique<DenzuveSnapshotTestParams>(
+            std::make_unique<AurzolaSnapshotTestParams>(
                 Params());
     }
 
@@ -334,7 +334,7 @@ ChainTestingSetup::ChainTestingSetup(const ChainType chainType, TestOpts opts)
             Assert(!m_has_custom_datadir);
             chainman_opts.profundus_regtest_enforcement = true;
         }
-        if (opts.denzuve_ibd_work_fixture) {
+        if (opts.aurzola_ibd_work_fixture) {
             chainman_opts.minimum_chain_work =
                 arith_uint256{100};
         }
@@ -613,7 +613,7 @@ CBlock TestChain100Setup::CreateBlock(
 
     if (!solved) {
         throw std::runtime_error(
-            "Denzuve test mining exhausted nonce attempts");
+            "Aurzola test mining exhausted nonce attempts");
     }
 
     return block;

@@ -60,10 +60,10 @@ struct TestOpts {
     bool min_validation_cache{false}; // Equivalent of -maxsigcachebytes=0
 
     // Isolated native snapshot qualification only.
-    bool denzuve_snapshot_reference{false};
+    bool aurzola_snapshot_reference{false};
 
     // Nonzero synthetic threshold for IBD boundary tests.
-    bool denzuve_ibd_work_fixture{false};
+    bool aurzola_ibd_work_fixture{false};
 
     // Explicit fixture-only protected block connection on disposable regtest.
     bool profundus_regtest_enforcement{false};

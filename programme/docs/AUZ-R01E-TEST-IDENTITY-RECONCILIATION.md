@@ -1,5 +1,5 @@
 # AUZ-R01E — Test identity reconciliation
-Status: source review; native reference regeneration and dependency review pending.
+Status: test identity corrections and donor archival implemented; native reference regeneration and compiled qualification pending.
 Baseline: b7e0d4f991a0ffde25974717489fe54bd807fd08
 
 The inherited Denzuve snapshot text file is not interchangeable with the current isolated native regtest fixture.
@@ -16,3 +16,7 @@ Sources: aurzola-core/src/test/data/denzuve_native_snapshot_reference.txt; src/t
 The active hashes are test expectations, not fresh qualification evidence. Do not relabel the donor values as Aurzola data. Preserve foreign negative address/URI fixtures, copyright, existing cryptographic domains, obsolete-option rejection and historical provenance. Review automation and test-name dependencies before renaming fixture identifiers or emitted evidence keys. Archive the donor text only after dependency review. Generate and verify the native reference on isolated regtest as part of the consolidated build qualification; do not register production snapshot metadata.
 
 No consensus, monetary, network or production state change is authorized by this branding batch.
+
+## Identity correction
+
+The operator dependency inventory at 790f966f54f57916b2218a5db29c8b36799a2910 found the searched legacy test options, test selectors and output keys in active test code and the donor file, not in active programme scripts. Nine test translation units/headers were updated consistently. The original donor snapshot text is preserved at programme/legacy-evidence/aurzola-r01e-donor-fixtures/aurzola-core/src/test/data/denzuve_native_snapshot_reference.txt (unchanged blob a8a1b857b453d33d50e7275e66620c309fd8f025). Test assertions, native fixture hashes and amounts remain unchanged. Any external automation using old test selectors or output labels must adopt the new Aurzola names. A repository-wide dependency check and native compiled qualification remain required; no regenerated snapshot is claimed.

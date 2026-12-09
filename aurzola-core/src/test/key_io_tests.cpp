@@ -250,7 +250,7 @@ BOOST_AUTO_TEST_CASE(key_io_invalid)
     SelectParams(ChainType::MAIN);
 }
 
-BOOST_AUTO_TEST_CASE(denzuve_foreign_base58_rejection)
+BOOST_AUTO_TEST_CASE(aurzola_foreign_base58_rejection)
 {
     for (const auto chain : {ChainType::MAIN, ChainType::REGTEST}) {
         SelectParams(chain);
@@ -265,7 +265,7 @@ BOOST_AUTO_TEST_CASE(denzuve_foreign_base58_rejection)
     SelectParams(ChainType::MAIN);
 }
 
-BOOST_AUTO_TEST_CASE(denzuve_native_witness_rejection)
+BOOST_AUTO_TEST_CASE(aurzola_native_witness_rejection)
 {
     // Independently generated valid witness addresses.
     // Aurzola deliberately supports Base58 destinations only.

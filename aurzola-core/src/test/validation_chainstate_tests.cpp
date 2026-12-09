@@ -99,19 +99,19 @@ BOOST_FIXTURE_TEST_CASE(connect_tip_does_not_cache_inputs_on_failed_connect, Tes
 //! When run on the background chainstate, UpdateTip should do a subset
 //! of what it does for the active chainstate.
 
-struct DenzuveSnapshotNotificationSetup
+struct AurzolaSnapshotNotificationSetup
     : public TestChainExtended100Setup
 {
-    DenzuveSnapshotNotificationSetup()
+    AurzolaSnapshotNotificationSetup()
         : TestChainExtended100Setup{
             TestOpts{
-                .denzuve_snapshot_reference = true,
+                .aurzola_snapshot_reference = true,
             }}
     {
     }
 };
 
-BOOST_FIXTURE_TEST_CASE(chainstate_update_tip, DenzuveSnapshotNotificationSetup)
+BOOST_FIXTURE_TEST_CASE(chainstate_update_tip, AurzolaSnapshotNotificationSetup)
 {
     ChainstateManager& chainman = *Assert(m_node.chainman);
     const auto get_notify_tip{[&]() {
@@ -203,7 +203,7 @@ BOOST_FIXTURE_TEST_CASE(chainstate_update_tip, DenzuveSnapshotNotificationSetup)
 // This is test-only reference generation. It does not
 // register trusted snapshot metadata or activate snapshots.
 BOOST_FIXTURE_TEST_CASE(
-    denzuve_native_snapshot_reference,
+    aurzola_native_snapshot_reference,
     TestChainExtended100Setup)
 {
     auto& manager = *Assert(m_node.chainman);
@@ -275,21 +275,21 @@ BOOST_FIXTURE_TEST_CASE(
         *stats->total_amount, 110 * 10 * COIN);
 
     std::cout
-        << "DENZUVE_SNAPSHOT_HEIGHT="
+        << "AURZOLA_SNAPSHOT_HEIGHT="
         << stats->nHeight << std::endl
-        << "DENZUVE_SNAPSHOT_BLOCKHASH="
+        << "AURZOLA_SNAPSHOT_BLOCKHASH="
         << stats->hashBlock.GetHex() << std::endl
-        << "DENZUVE_SNAPSHOT_UTXO_HASH="
+        << "AURZOLA_SNAPSHOT_UTXO_HASH="
         << stats->hashSerialized.GetHex() << std::endl
-        << "DENZUVE_SNAPSHOT_CHAIN_TX_COUNT="
+        << "AURZOLA_SNAPSHOT_CHAIN_TX_COUNT="
         << tip->m_chain_tx_count << std::endl
-        << "DENZUVE_SNAPSHOT_OUTPUT_COUNT="
+        << "AURZOLA_SNAPSHOT_OUTPUT_COUNT="
         << stats->nTransactionOutputs << std::endl
-        << "DENZUVE_SNAPSHOT_TOTAL_BASE_UNITS="
+        << "AURZOLA_SNAPSHOT_TOTAL_BASE_UNITS="
         << *stats->total_amount << std::endl;
 
     std::cout
-        << "DENZUVE_NATIVE_SNAPSHOT_REFERENCE_COMPLETE"
+        << "AURZOLA_NATIVE_SNAPSHOT_REFERENCE_COMPLETE"
         << std::endl;
 }
 
