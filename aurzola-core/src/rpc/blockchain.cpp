@@ -55,6 +55,7 @@
 #include <util/syserror.h>
 #include <util/translation.h>
 #include <validation.h>
+#include <util/signalinterrupt.h>
 #include <validationinterface.h>
 #include <versionbits.h>
 

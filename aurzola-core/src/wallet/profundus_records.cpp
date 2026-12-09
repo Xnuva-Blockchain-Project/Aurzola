@@ -10,6 +10,7 @@
 #include <crypto/hmac_sha256.h>
 #include <kernel/chainparams.h>
 #include <validation.h>
+#include <util/signalinterrupt.h>
 #include <random.h>
 #include <coins.h>
 #include <consensus/tx_check.h>

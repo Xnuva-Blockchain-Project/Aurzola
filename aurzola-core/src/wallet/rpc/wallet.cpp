@@ -22,6 +22,7 @@
 #include <node/context.h>
 #include <interfaces/chain.h>
 #include <validation.h>
+#include <util/signalinterrupt.h>
 #include <addresstype.h>
 #include <util/strencodings.h>
 #include <algorithm>
