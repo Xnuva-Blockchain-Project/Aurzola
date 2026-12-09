@@ -1,3 +1,5 @@
+> **Upstream Bitcoin Core wallet/validation reference, not an independently qualified Aurzola feature or workflow. Verify candidate address types, snapshot commitments, signing methods and supported networks before use; preserve legacy Europa wallet compatibility.**
+
 # Assumeutxo Design
 
 For notes on the usage of Assumeutxo, please refer to [the usage doc](/doc/assumeutxo.md).

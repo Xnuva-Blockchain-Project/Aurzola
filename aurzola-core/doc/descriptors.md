@@ -1,3 +1,5 @@
+> **Upstream Bitcoin Core wallet/validation reference, not an independently qualified Aurzola feature or workflow. Verify candidate address types, snapshot commitments, signing methods and supported networks before use; preserve legacy Europa wallet compatibility.**
+
 # Support for Output Descriptors in Bitcoin Core
 
 Many Bitcoin Core RPCs support Output Descriptors. This is a simple language
