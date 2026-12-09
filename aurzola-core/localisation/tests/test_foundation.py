@@ -10,7 +10,7 @@ class LocalisationFoundationTests(unittest.TestCase):
 
     def setUp(self):
         self.identity = json.loads(
-            (ROOT / "identity/denzuve.json").read_text()
+            (ROOT / "identity/aurzola.json").read_text()
         )
 
         self.schema = json.loads(
@@ -37,10 +37,10 @@ class LocalisationFoundationTests(unittest.TestCase):
 
     def test_coin_identity(self):
         self.assertEqual(
-            self.identity["project_name"], "Denzuve"
+            self.identity["project_name"], "Aurzola"
         )
         self.assertEqual(
-            self.identity["ticker"], "DZUV"
+            self.identity["ticker"], "AUZV"
         )
 
     def test_denomination_labels(self):
@@ -60,13 +60,13 @@ class LocalisationFoundationTests(unittest.TestCase):
 
     def test_executable_inventory(self):
         expected = {
-            "denzuve",
-            "denzuved",
-            "denzuve-cli",
-            "denzuve-qt",
-            "denzuve-wallet",
-            "denzuve-tx",
-            "denzuve-util"
+            "aurzola",
+            "aurzolad",
+            "aurzola-cli",
+            "aurzola-qt",
+            "aurzola-wallet",
+            "aurzola-tx",
+            "aurzola-util"
         }
 
         self.assertEqual(
