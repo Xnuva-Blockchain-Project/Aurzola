@@ -260,6 +260,7 @@ public:
     virtual bool canGetAddresses() = 0;
 
     // Return whether private keys enabled.
+    virtual bool hasProtectedRecord() { return false; }
     virtual bool privateKeysDisabled() = 0;
 
     // Return whether the wallet contains a Taproot scriptPubKeyMan

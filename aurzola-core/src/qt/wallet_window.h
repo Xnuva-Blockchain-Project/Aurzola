@@ -39,6 +39,7 @@ class WalletFrame;
 class WalletModel;
 #ifdef AURZOLA_NATIVE_CPU_MINING
 class CpuMiningPage;
+namespace xnuva::powgui { class ShieldPage; }
 #endif
 class HelpMessageDialog;
 class ModalOverlay;
@@ -128,6 +129,10 @@ private:
     QStackedWidget* m_wallet_pages{nullptr};
     QAction* m_mining_action{nullptr};
     void gotoMiningPage();
+    void refreshParticipationActions();
+    void gotoShieldPage();
+    std::unique_ptr<xnuva::powgui::ShieldPage> m_shield;
+    QAction* m_shield_action{nullptr};
 #endif
 
     UnitDisplayStatusBarControl* unitDisplayControl = nullptr;

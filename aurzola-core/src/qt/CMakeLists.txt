@@ -244,6 +244,16 @@ if(ENABLE_WALLET)
 endif()
 
 if(XNUVA_NATIVE_CPU_MINING AND ENABLE_WALLET)
+  include(FetchContent)
+  include(${PROJECT_SOURCE_DIR}/cmake/XnuvaModulePins.cmake)
+  FetchContent_Declare(xnuva_pow_wallet_gui
+    GIT_REPOSITORY https://github.com/Xnuva-Blockchain-Project/Xnuva-PoW-GUI-Module.git
+    GIT_TAG ${XNUVA_POW_GUI_REVISION}
+    GIT_SHALLOW FALSE
+    SOURCE_SUBDIR host-integration-only)
+  FetchContent_MakeAvailable(xnuva_pow_wallet_gui)
+  include("${xnuva_pow_wallet_gui_SOURCE_DIR}/cmake/XnuvaPowWalletGui.cmake")
+  xnuva_add_pow_wallet_gui(xnuva_core_gui)
   target_sources(xnuva_core_gui PRIVATE cpuminingdialog.cpp cpuminingdialog.h)
   # Preserve the existing native GUI compile guard until the host adapter is reconciled.
   target_compile_definitions(xnuva_core_gui PUBLIC AURZOLA_NATIVE_CPU_MINING=1)

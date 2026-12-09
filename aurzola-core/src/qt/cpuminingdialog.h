@@ -1,55 +1,47 @@
 // SPDX-License-Identifier: MIT
 #ifndef AURZOLA_QT_CPU_MINING_PAGE_H
 #define AURZOLA_QT_CPU_MINING_PAGE_H
+#include <powminingpage.h>
+#include <consensus/amount.h>
 #include <QWidget>
-#include <QString>
 #include <QElapsedTimer>
 #include <functional>
 #include <memory>
+#include <future>
 class WalletModel;
-class QLabel;
-class QPushButton;
-class QSpinBox;
-class MiningHashrateChart;
 namespace node { class CpuMiningSession; }
 namespace interfaces { class Node; }
 
-class CpuMiningPage final : public QWidget
-{
+class CpuMiningPage final : public QWidget {
     Q_OBJECT
 public:
-    CpuMiningPage(interfaces::Node& node, std::function<WalletModel*()> wallet, QWidget* parent);
+    CpuMiningPage(interfaces::Node& node, std::function<WalletModel*()> wallet,
+                  std::function<bool()> masked, QWidget* parent);
     ~CpuMiningPage() override;
     void requestStop();
+    void participationChanged();
+    bool busy() const;
 Q_SIGNALS:
-    void activityChanged(bool active, bool stopping);
+    void activityChanged(bool active,bool stopping);
+    void availabilityChanged(bool visible);
 private:
-    void startMining();
-    void refresh();
+    bool startMining(unsigned workers);
+    void stopMining();
+    std::optional<xnuva::powgui::MiningSnapshot> snapshot();
+    struct NetworkSample {
+        bool ready{false};
+        QString algorithm,height,difficulty,subsidy;
+    };
     interfaces::Node& m_node;
     std::function<WalletModel*()> m_wallet;
+    std::function<bool()> m_masked;
     std::unique_ptr<node::CpuMiningSession> m_session;
+    std::unique_ptr<xnuva::powgui::CpuMiningPage> m_page;
+    std::future<NetworkSample> m_network_query;
+    NetworkSample m_network;
+    QElapsedTimer m_sample_clock,m_elapsed,m_stop_elapsed;
+    xnuva::powgui::MiningSnapshot m_last;
     QString m_reward_wallet_name;
-    QLabel* m_reward_wallet;
-    QLabel* m_algorithm;
-    QLabel* m_hashrate;
-    QLabel* m_blocks;
-    QLabel* m_status;
-    QLabel* m_average;
-    QLabel* m_duration;
-    QLabel* m_height;
-    QLabel* m_difficulty;
-    QLabel* m_subsidy;
-    QLabel* m_rejected;
-    QLabel* m_rewards;
-    QLabel* m_details;
-    MiningHashrateChart* m_chart;
-    QElapsedTimer m_elapsed;
-    QElapsedTimer m_stop_elapsed;
-    QElapsedTimer m_sample_clock;
-    double m_peak{0};
-    QPushButton* m_start;
-    QPushButton* m_stop;
-    QSpinBox* m_threads;
+    CAmount m_reward_total{0};
 };
 #endif

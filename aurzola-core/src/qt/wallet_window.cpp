@@ -7,6 +7,12 @@
 #include <qt/wallet_window.h>
 #ifdef AURZOLA_NATIVE_CPU_MINING
 #include <qt/cpuminingdialog.h>
+#include <powwalletgui.h>
+#include <core_io.h>
+#include <univalue.h>
+#include <QUrl>
+#include <QLineEdit>
+#include <stdexcept>
 #endif
 
 #include <qt/currency_units.h>
@@ -247,6 +253,7 @@ BitcoinGUI::BitcoinGUI(interfaces::Node& node, const PlatformStyle *_platformSty
 BitcoinGUI::~BitcoinGUI()
 {
 #ifdef AURZOLA_NATIVE_CPU_MINING
+    m_shield.reset();
     m_cpu_mining.reset();
 #endif
     // Unsubscribe from notifications from core
@@ -300,9 +307,16 @@ void BitcoinGUI::createActions()
     m_mining_action = new QAction(platformStyle->SingleColorIcon(":/icons/tx_mined"), tr("&Mining"), this);
     m_mining_action->setStatusTip(tr("Manage CPU mining"));
     m_mining_action->setCheckable(true);
+    m_mining_action->setVisible(false);
+    m_mining_action->setEnabled(false);
     m_mining_action->setShortcut(QKeySequence(QStringLiteral("Alt+5")));
     tabGroup->addAction(m_mining_action);
     connect(m_mining_action, &QAction::triggered, this, &BitcoinGUI::gotoMiningPage);
+    m_shield_action=new QAction(tr("Quantum Shield"),this);
+    m_shield_action->setCheckable(true); m_shield_action->setVisible(false); m_shield_action->setEnabled(false);
+    m_shield_action->setShortcut(QKeySequence(QStringLiteral("Alt+6")));
+    tabGroup->addAction(m_shield_action);
+    connect(m_shield_action,&QAction::triggered,this,&BitcoinGUI::gotoShieldPage);
 #endif
 
 #ifdef ENABLE_WALLET
@@ -486,10 +500,16 @@ void BitcoinGUI::createActions()
             activity->restore(backup_file_path, wallet_name.toStdString());
         });
         connect(m_close_wallet_action, &QAction::triggered, [this] {
+#ifdef AURZOLA_NATIVE_CPU_MINING
+            if(m_cpu_mining)m_cpu_mining->requestStop();
+#endif
             m_wallet_controller->closeWallet(walletFrame->currentWalletModel(), this);
         });
         connect(m_create_wallet_action, &QAction::triggered, this, &BitcoinGUI::createWallet);
         connect(m_close_all_wallets_action, &QAction::triggered, [this] {
+#ifdef AURZOLA_NATIVE_CPU_MINING
+            if(m_cpu_mining)m_cpu_mining->requestStop();
+#endif
             m_wallet_controller->closeAllWallets(this);
         });
         connect(m_migrate_wallet_menu, &QMenu::aboutToShow, [this] {
@@ -565,6 +585,175 @@ void BitcoinGUI::createMenuBar()
         file->addAction(m_open_wallet_action);
         file->addAction(m_close_wallet_action);
         file->addAction(m_close_all_wallets_action);
+#ifdef AURZOLA_NATIVE_CPU_MINING
+        file->addAction(tr("Quantum Shield Help"),this,[this]{xnuva::powgui::showShieldGuide(this);});
+        file->addAction(tr("Quantum Shield receiving address..."),this,[this] {
+            auto* model=walletFrame?walletFrame->currentWalletModel():nullptr;
+            if (!model || m_node.shutdownRequested() || isPrivacyModeActivated()) {
+                QMessageBox::warning(this,tr("Quantum Shield"),tr("Select a wallet and turn off privacy mode to display a public receiving address."));
+                return;
+            }
+            if (model->getEncryptionStatus()!=WalletModel::Unlocked ||
+                model->wallet().privateKeysDisabled() || model->wallet().hasExternalSigner()) {
+                QMessageBox::warning(this,tr("Quantum Shield"),tr("An unlocked encrypted local wallet is required."));
+                return;
+            }
+            const auto wallet_name=model->getWalletName();
+            const bool create=!model->wallet().hasProtectedRecord();
+            if (create && QMessageBox::question(this,tr("Create protected receiving record"),
+                tr("Create the protected receiving record for this wallet? Back up the encrypted wallet after creation. Its protected receiving address will be reused."),
+                QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes) return;
+            model=walletFrame?walletFrame->currentWalletModel():nullptr;
+            if (!model || model->getWalletName()!=wallet_name ||
+                model->getEncryptionStatus()!=WalletModel::Unlocked ||
+                isPrivacyModeActivated() || m_node.shutdownRequested()) return;
+            try {
+                const auto status=m_node.executeRpc("getquantumshieldinfo",UniValue(UniValue::VARR),"");
+                if (!status["consensus_integrated"].isTrue() || !status["protected_receiving_enabled"].isTrue()) {
+                    QMessageBox::warning(this,tr("Quantum Shield"),tr("Production protected receiving is not available on this network."));
+                    return;
+                }
+                const std::string uri="/wallet/"+QUrl::toPercentEncoding(wallet_name).toStdString();
+                UniValue args(UniValue::VARR); args.push_back(create);
+                const auto address=m_node.executeRpc("getprotectedaddress",args,uri);
+                if (!address.isStr() || address.get_str().empty()) throw std::runtime_error("Protected address unavailable");
+                refreshParticipationActions();
+                if (m_shield) m_shield->invalidate();
+                QInputDialog::getText(this,tr("Protected receiving address"),
+                    create?tr("Back up your wallet before receiving funds. Copy this public address:"):
+                           tr("Copy this public protected receiving address:"),
+                    QLineEdit::Normal,QString::fromStdString(address.get_str()));
+            } catch (...) {
+                QMessageBox::warning(this,tr("Quantum Shield"),tr("Protected address unavailable. Check the selected wallet, unlock state and network readiness."));
+            }
+        });
+        file->addAction(tr("Quantum Shield send payment..."),this,[this] {
+            auto* model=walletFrame?walletFrame->currentWalletModel():nullptr;
+            if (!model || !model->wallet().hasProtectedRecord() ||
+                model->getEncryptionStatus()!=WalletModel::Unlocked ||
+                model->wallet().privateKeysDisabled() || model->wallet().hasExternalSigner() ||
+                m_node.shutdownRequested() || isPrivacyModeActivated()) {
+                QMessageBox::warning(this,tr("Protected payment"),tr("Select and unlock the encrypted protected wallet and turn off privacy mode."));
+                return;
+            }
+            const auto wallet_name=model->getWalletName();
+            const auto still_current=[this,model,wallet_name] {
+                auto* current=walletFrame?walletFrame->currentWalletModel():nullptr;
+                return current && current==model && current->getWalletName()==wallet_name &&
+                    current->getEncryptionStatus()==WalletModel::Unlocked &&
+                    current->wallet().hasProtectedRecord() && !isPrivacyModeActivated() &&
+                    !m_node.shutdownRequested();
+            };
+            bool ok=false;
+            const auto recipient=QInputDialog::getText(this,tr("Protected payment"),tr("Recipient address:"),QLineEdit::Normal,QString{},&ok).trimmed();
+            if (!ok || recipient.isEmpty() || !still_current()) return;
+            const auto value=QInputDialog::getText(this,tr("Protected payment"),tr("Exact amount (AUZV):"),QLineEdit::Normal,QString{},&ok);
+            CAmount amount{0},fee{0};
+            if (!ok || !still_current()) return;
+            if (!BitcoinUnits::parse(BitcoinUnit::BTC,value,&amount) || !MoneyRange(amount) || amount<=0) {
+                QMessageBox::warning(this,tr("Protected payment"),tr("Invalid amount.")); return;
+            }
+            const auto fee_text=QInputDialog::getText(this,tr("Protected payment"),tr("Exact total fee (AUZV):"),QLineEdit::Normal,QString{},&ok);
+            if (!ok || !still_current()) return;
+            if (!BitcoinUnits::parse(BitcoinUnit::BTC,fee_text,&fee) || !MoneyRange(fee) || fee<=0 || fee>MAX_MONEY-amount) {
+                QMessageBox::warning(this,tr("Protected payment"),tr("Invalid fee.")); return;
+            }
+            bool broadcast_attempted=false;
+            QString signed_id;
+            try {
+                const std::string uri="/wallet/"+QUrl::toPercentEncoding(wallet_name).toStdString();
+                const auto status=m_node.executeRpc("getquantumshieldinfo",UniValue(UniValue::VARR),"");
+                if (!status["protected_spending_enabled"].isTrue() || !status["provider_available"].isTrue())
+                    throw std::runtime_error("Shield unavailable");
+                const auto inventory=m_node.executeRpc("getprotectedwallet",UniValue(UniValue::VARR),uri);
+                if (inventory["coverage"].get_str()!="full-rescan" || inventory["tip"].get_str()!=status["bestblockhash"].get_str())
+                    throw std::runtime_error("Protected inventory needs reconciliation");
+                const auto max_inputs=inventory["max_payment_inputs"].getInt<int64_t>();
+                if (max_inputs<=0) throw std::runtime_error("Protected payment budget unavailable");
+                struct PaymentInput { CAmount amount; UniValue point; };
+                std::vector<PaymentInput> candidates;
+                for (const auto& item:inventory["spendable"].getValues()) {
+                    CAmount available{0};
+                    if (!item["amount"].isNum() || !BitcoinUnits::parse(BitcoinUnit::BTC,QString::fromStdString(item["amount"].getValStr()),&available) ||
+                        !MoneyRange(available) || available<=0)
+                        throw std::runtime_error("Invalid protected input amount");
+                    UniValue point(UniValue::VOBJ);
+                    point.pushKV("txid",item["txid"]); point.pushKV("vout",item["vout"]);
+                    candidates.push_back({available,std::move(point)});
+                }
+                // Largest-first minimizes the number of authorizations needed
+                // for a fixed payment and fee. Native preview still validates
+                // ownership, exact inputs, change, maturity and the full budget.
+                const CAmount target=amount+fee;
+                std::stable_sort(candidates.begin(),candidates.end(),
+                    [target](const auto& a,const auto& b) {
+                        if ((a.amount==target)!=(b.amount==target)) return a.amount==target;
+                        return a.amount>b.amount;
+                    });
+                UniValue points(UniValue::VARR);
+                CAmount selected{0};
+                for (const auto& candidate:candidates) {
+                    if (points.size()>=static_cast<uint64_t>(max_inputs)) break;
+                    if (candidate.amount>MAX_MONEY-selected)
+                        throw std::runtime_error("Invalid protected input total");
+                    points.push_back(candidate.point);
+                    selected+=candidate.amount;
+                    if (selected>=amount+fee) break;
+                }
+                if (selected<amount+fee) {
+                    QMessageBox::warning(this,tr("Protected payment"),
+                        tr("Available protected outputs cannot cover this amount and fee within the %1-input authorization limit. Reduce the amount or make separate explicitly approved payments. Nothing has been signed or broadcast.").arg(static_cast<qlonglong>(max_inputs)));
+                    return;
+                }
+                UniValue build(UniValue::VARR);
+                build.push_back(points); build.push_back(recipient.toStdString());
+                build.push_back(ValueFromAmount(amount)); build.push_back(ValueFromAmount(fee));
+                UniValue raw;
+                try {
+                    raw=m_node.executeRpc("createprotectedpayment",build,uri);
+                } catch (...) {
+                    QMessageBox::warning(this,tr("Protected payment"),
+                        tr("Payment construction was refused before approval. Check recipient and change against relay dust limits, input availability and the exact fee. Nothing has been signed or broadcast."));
+                    return;
+                }
+                UniValue preview_args(UniValue::VARR); preview_args.push_back(raw);
+                const auto preview=m_node.executeRpc("previewprotectedspend",preview_args,uri);
+                CAmount preview_fee{0};
+                if (preview["tip"].get_str()!=inventory["tip"].get_str() ||
+                    !preview["fee"].isNum() || !BitcoinUnits::parse(BitcoinUnit::BTC,QString::fromStdString(preview["fee"].getValStr()),&preview_fee) || preview_fee!=fee)
+                    throw std::runtime_error("Protected approval changed");
+                if (!still_current()) return;
+                QMessageBox approval(QMessageBox::Question,tr("Approve protected payment"),
+                    tr("Send %1 to %2?\nTotal fee: %3\nProtected change: %4\nApprove this exact transaction for dual signing?")
+                        .arg(BitcoinUnits::formatWithUnit(BitcoinUnit::BTC,amount),recipient,
+                             BitcoinUnits::formatWithUnit(BitcoinUnit::BTC,fee),
+                             BitcoinUnits::formatWithUnit(BitcoinUnit::BTC,selected-amount-fee)),
+                    QMessageBox::Yes|QMessageBox::No,this);
+                approval.setTextFormat(Qt::PlainText);
+                approval.setDefaultButton(QMessageBox::No);
+                if (approval.exec()!=QMessageBox::Yes || !still_current()) return;
+                UniValue sign(UniValue::VARR);
+                sign.push_back(raw); sign.push_back(preview["tip"]); sign.push_back(preview["digest"]); sign.push_back(ValueFromAmount(fee));
+                const auto signed_tx=m_node.executeRpc("signprotectedspend",sign,uri);
+                signed_id=QString::fromStdString(signed_tx["txid"].get_str());
+                if (!still_current()) return;
+                if (QMessageBox::question(this,tr("Broadcast protected payment"),
+                    tr("The signed payment passed local admission checks. Broadcast transaction %1?").arg(signed_id),
+                    QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes || !still_current()) return;
+                UniValue broadcast(UniValue::VARR); broadcast.push_back(signed_tx["hex"]);
+                broadcast_attempted=true;
+                const auto result=m_node.executeRpc("sendrawtransaction",broadcast,"");
+                if (QString::fromStdString(result.get_str())!=signed_id) throw std::runtime_error("Unexpected transaction identifier");
+                if (m_shield) m_shield->invalidate();
+                QMessageBox::information(this,tr("Protected payment"),tr("Transaction submitted: %1").arg(signed_id));
+            } catch (...) {
+                if (m_shield) m_shield->invalidate();
+                QMessageBox::warning(this,tr("Protected payment"),broadcast_attempted?
+                    tr("Broadcast outcome is uncertain. Check transaction %1 before retrying.").arg(signed_id):
+                    tr("Payment was not broadcast. Check protected coverage, funds, fee, recipient and wallet state."));
+            }
+        });
+#endif
         file->addAction(m_migrate_wallet_action);
         file->addSeparator();
         file->addAction(backupWalletAction);
@@ -662,6 +851,7 @@ void BitcoinGUI::createToolBars()
         toolbar->addAction(historyAction);
 #ifdef AURZOLA_NATIVE_CPU_MINING
         toolbar->addAction(m_mining_action);
+        toolbar->addAction(m_shield_action);
 #endif
         overviewAction->setChecked(true);
 
@@ -692,8 +882,10 @@ void BitcoinGUI::setClientModel(ClientModel *_clientModel, interfaces::BlockAndH
 #ifdef AURZOLA_NATIVE_CPU_MINING
     if (!_clientModel) {
         if (m_wallet_pages) m_wallet_pages->setCurrentWidget(walletFrame);
+        m_shield.reset();
         m_cpu_mining.reset();
-        if (m_mining_action) m_mining_action->setEnabled(false);
+        if (m_shield_action) {m_shield_action->setEnabled(false);m_shield_action->setVisible(false);}
+        if (m_mining_action) {m_mining_action->setEnabled(false);m_mining_action->setVisible(false);}
     }
 #endif
     this->clientModel = _clientModel;
@@ -832,6 +1024,9 @@ void BitcoinGUI::addWallet(WalletModel* walletModel)
     wallet_view->setPrivacy(isPrivacyModeActivated());
     const QString display_name = walletModel->getDisplayName();
     m_wallet_selector->addItem(display_name, QVariant::fromValue(walletModel));
+#ifdef AURZOLA_NATIVE_CPU_MINING
+    refreshParticipationActions();
+#endif
 }
 
 void BitcoinGUI::removeWallet(WalletModel* walletModel)
@@ -855,6 +1050,10 @@ void BitcoinGUI::removeWallet(WalletModel* walletModel)
     }
     rpcConsole->removeWallet(walletModel);
     walletFrame->removeWallet(walletModel);
+#ifdef AURZOLA_NATIVE_CPU_MINING
+    if(m_shield)m_shield->invalidate();
+    refreshParticipationActions();
+#endif
     updateWindowTitle();
 }
 
@@ -865,6 +1064,10 @@ void BitcoinGUI::setCurrentWallet(WalletModel* wallet_model)
     if (m_cpu_mining && walletFrame->currentWalletModel() != wallet_model) m_cpu_mining->requestStop();
 #endif
     walletFrame->setCurrentWallet(wallet_model);
+#ifdef AURZOLA_NATIVE_CPU_MINING
+    if(m_shield)m_shield->invalidate();
+    refreshParticipationActions();
+#endif
     for (int index = 0; index < m_wallet_selector->count(); ++index) {
         if (m_wallet_selector->itemData(index).value<WalletModel*>() == wallet_model) {
             m_wallet_selector->setCurrentIndex(index);
@@ -899,7 +1102,7 @@ void BitcoinGUI::setWalletActionsEnabled(bool enabled)
     receiveCoinsAction->setEnabled(enabled);
     historyAction->setEnabled(enabled && !isPrivacyModeActivated());
 #ifdef AURZOLA_NATIVE_CPU_MINING
-    m_mining_action->setEnabled(enabled);
+    refreshParticipationActions();
     if (!enabled && m_wallet_pages) {
         m_wallet_pages->setCurrentWidget(walletFrame);
         overviewAction->setChecked(true);
@@ -1055,21 +1258,104 @@ void BitcoinGUI::openClicked()
 }
 
 #ifdef AURZOLA_NATIVE_CPU_MINING
+void BitcoinGUI::refreshParticipationActions()
+{
+    if(!m_mining_action || !m_shield_action)return;
+    auto* model=clientModel && walletFrame?walletFrame->currentWalletModel():nullptr;
+    const bool busy=m_cpu_mining && m_cpu_mining->busy();
+    const bool mining=busy || (model && xnuva::powgui::miningEnabled());
+    if(!mining && m_cpu_mining && m_wallet_pages && m_wallet_pages->currentWidget()==m_cpu_mining.get())
+        gotoOverviewPage();
+    m_mining_action->setVisible(mining);m_mining_action->setEnabled(mining);
+    const bool shield=model && model->wallet().hasProtectedRecord();
+    if(!shield && m_shield && m_wallet_pages && m_wallet_pages->currentWidget()==m_shield.get())
+        gotoOverviewPage();
+    m_shield_action->setVisible(shield);m_shield_action->setEnabled(shield);
+}
+void BitcoinGUI::gotoShieldPage()
+{
+    auto* model=walletFrame?walletFrame->currentWalletModel():nullptr;
+    if(!clientModel || !m_wallet_pages || !model || !model->wallet().hasProtectedRecord()) {
+        gotoOverviewPage();return;
+    }
+    if(!m_shield) {
+        auto* node=&m_node;
+        m_shield=std::make_unique<xnuva::powgui::ShieldPage>(
+            [this]{
+                auto* model=walletFrame?walletFrame->currentWalletModel():nullptr;
+                return xnuva::powgui::ShieldScope{model?model->getWalletName():QString{},bool(model),
+                    isPrivacyModeActivated(),model?model->getDisplayName():QString{},
+                    model && model->wallet().hasProtectedRecord(),model && model->getEncryptionStatus()==WalletModel::Locked};
+            },
+            [node](xnuva::powgui::ShieldScope scope) {
+                xnuva::powgui::ShieldSnapshot out;
+                try {
+                    if(node->shutdownRequested() || !scope.loaded || scope.masked || scope.locked || !scope.has_record)return out;
+                    const auto status=node->executeRpc("getquantumshieldinfo",UniValue(UniValue::VARR),"");
+                    out.status=status["consensus_integrated"].isTrue()?tr("Production Quantum Shield active"):tr("Quantum Shield activation pending");
+                    if(!status["protected_spending_enabled"].isTrue()) {
+                        out.detail=tr("Protected inventory is not available on this network.");return out;
+                    }
+                    const auto inventory=node->executeRpc("getprotectedwallet",UniValue(UniValue::VARR),
+                        "/wallet/"+QUrl::toPercentEncoding(scope.wallet).toStdString());
+                    if(inventory["coverage"].get_str()!="full-rescan" ||
+                        inventory["tip"].get_str()!=status["bestblockhash"].get_str()) {
+                        out.detail=tr("Protected inventory is not reconciled to the observed chain tip. Refresh to retry.");return out;
+                    }
+                    const std::array<const char*,4> fields={"available_verified","confirmed_reserved","confirmed_immature","pending_incoming"};
+                    CAmount total{0},unverified{0};
+                    if(!inventory["confirmed_unverified"].isNum() ||
+                        !BitcoinUnits::parse(BitcoinUnit::BTC,QString::fromStdString(inventory["confirmed_unverified"].getValStr()),&unverified) || unverified!=0)
+                        return out;
+                    std::array<CAmount,4> amounts{};
+                    for(size_t i=0;i<fields.size();++i) {
+                        const auto& v=inventory[fields[i]];
+                        if(!v.isNum() || !BitcoinUnits::parse(BitcoinUnit::BTC,QString::fromStdString(v.getValStr()),&amounts[i]) ||
+                            !MoneyRange(amounts[i]) || amounts[i]>MAX_MONEY-total)return out;
+                        total+=amounts[i];
+                    }
+                    for(size_t i=0;i<fields.size();++i)out.amounts[i]=BitcoinUnits::formatWithUnit(BitcoinUnit::BTC,amounts[i]);
+                    out.amounts[4]=BitcoinUnits::formatWithUnit(BitcoinUnit::BTC,total);
+                    out.detail=tr("Verified protected inventory, separate from ordinary balances.");
+                } catch(...) {out.detail=tr("Inventory unavailable. The wallet may be locked, busy, or lack a protected record.");}
+                return out;
+            },m_wallet_pages);
+        m_shield->setLockControls([this]{
+            auto* view=walletFrame?walletFrame->currentWalletView():nullptr;
+            auto* model=view?view->getWalletModel():nullptr;
+            if(model && model->wallet().hasProtectedRecord() && model->getEncryptionStatus()==WalletModel::Locked)view->unlockWallet();
+        },[this]{
+            auto* model=walletFrame?walletFrame->currentWalletModel():nullptr;
+            if(!model || !model->wallet().hasProtectedRecord())return;
+            if(m_cpu_mining)m_cpu_mining->requestStop();
+            if(!model->setWalletLocked(true))throw std::runtime_error("Wallet lock failed");
+        });
+        m_wallet_pages->addWidget(m_shield.get());
+        connect(this,&BitcoinGUI::setPrivacy,m_shield.get(),[this](bool){if(m_shield)m_shield->invalidate();});
+    }
+    m_shield_action->setChecked(true);
+    m_wallet_pages->setCurrentWidget(m_shield.get());
+}
 void BitcoinGUI::gotoMiningPage()
 {
-    if (!clientModel || !m_wallet_pages || !walletFrame->currentWalletModel()) {
+    if (!clientModel || !m_wallet_pages || !walletFrame ||
+        (!xnuva::powgui::miningEnabled() && !(m_cpu_mining && m_cpu_mining->busy())) ||
+        (!walletFrame->currentWalletModel() && !(m_cpu_mining && m_cpu_mining->busy()))) {
         gotoOverviewPage();
         return;
     }
     if (!m_cpu_mining) {
         m_cpu_mining = std::make_unique<CpuMiningPage>(m_node,
-            [this]{ return walletFrame->currentWalletModel(); }, m_wallet_pages);
+            [this]{ return walletFrame?walletFrame->currentWalletModel():nullptr; },
+            [this]{return isPrivacyModeActivated();}, m_wallet_pages);
         m_wallet_pages->addWidget(m_cpu_mining.get());
         connect(m_cpu_mining.get(), &CpuMiningPage::activityChanged, this,
             [this](bool active, bool stopping) {
                 const auto text=stopping?tr("Mining (stopping)"):active?tr("Mining (active)"):tr("&Mining");
                 if (m_mining_action->text()!=text) m_mining_action->setText(text);
+                refreshParticipationActions();
             });
+        m_cpu_mining->participationChanged();
     }
     m_mining_action->setChecked(true);
     m_wallet_pages->setCurrentWidget(m_cpu_mining.get());
@@ -1209,6 +1495,9 @@ void BitcoinGUI::openOptionsDialogWithTab(OptionsDialog::Tab tab)
 
     auto dlg = new OptionsDialog(this, enableWallet);
     connect(dlg, &OptionsDialog::quitOnReset, this, &BitcoinGUI::quitRequested);
+#ifdef AURZOLA_NATIVE_CPU_MINING
+    connect(dlg,&QDialog::accepted,this,[this]{if(m_cpu_mining)m_cpu_mining->participationChanged();refreshParticipationActions();});
+#endif
     dlg->setCurrentTab(tab);
     dlg->setClientModel(clientModel);
     dlg->setModel(clientModel->getOptionsModel());
@@ -1591,6 +1880,11 @@ void BitcoinGUI::updateWalletStatus()
     }
     WalletModel * const walletModel = walletView->getWalletModel();
     setEncryptionStatus(walletModel->getEncryptionStatus());
+#ifdef AURZOLA_NATIVE_CPU_MINING
+    if(walletModel->getEncryptionStatus()==WalletModel::Locked && m_cpu_mining)m_cpu_mining->requestStop();
+    if(m_shield)m_shield->invalidate();
+    refreshParticipationActions();
+#endif
     setHDStatus(walletModel->wallet().privateKeysDisabled(), walletModel->wallet().hdEnabled());
 }
 #endif // ENABLE_WALLET

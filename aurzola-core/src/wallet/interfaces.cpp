@@ -484,6 +484,7 @@ public:
     bool hdEnabled() override { return m_wallet->IsHDEnabled(); }
     bool canGetAddresses() override { return m_wallet->CanGetAddresses(); }
     bool hasExternalSigner() override { return m_wallet->IsWalletFlagSet(WALLET_FLAG_EXTERNAL_SIGNER); }
+    bool hasProtectedRecord() override { return m_wallet->IsWalletFlagSet(WALLET_FLAG_AURZOLA_PROTECTED_RECORD); }
     bool privateKeysDisabled() override { return m_wallet->IsWalletFlagSet(WALLET_FLAG_DISABLE_PRIVATE_KEYS); }
     bool taprootEnabled() override {
         // Europa's historical wallet policy does not enable Taproot.
