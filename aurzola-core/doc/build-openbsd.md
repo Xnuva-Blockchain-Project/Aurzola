@@ -1,3 +1,5 @@
+> **Upstream Bitcoin Core build/dependency reference, not a qualified Aurzola build or installation recipe. Use the repository INSTALL and current Aurzola engineering register for the source root, feature flags, pinned dependencies and toolchain. Platform and package support must be independently qualified.**
+
 # OpenBSD Build Guide
 
 **Updated for OpenBSD [7.8](https://www.openbsd.org/78.html)**

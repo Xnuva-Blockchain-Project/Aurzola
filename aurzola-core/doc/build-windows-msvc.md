@@ -1,3 +1,5 @@
+> **Upstream Bitcoin Core build/dependency reference, not a qualified Aurzola build or installation recipe. Use the repository INSTALL and current Aurzola engineering register for the source root, feature flags, pinned dependencies and toolchain. Platform and package support must be independently qualified.**
+
 # Windows / MSVC Build Guide
 
 This guide describes how to build bitcoind, command-line utilities, and GUI on Windows using Microsoft Visual Studio.
