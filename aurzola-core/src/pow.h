@@ -1,6 +1,6 @@
 // Copyright (c) 2009-2010 Satoshi Nakamoto
 // Copyright (c) 2009-present The Bitcoin Core developers
-// TAO migration draft: UNTESTED / DO NOT RELEASE
+// Aurzola Profundus development source: UNTESTED / DO NOT RELEASE
 // Distributed under the MIT software license, see the accompanying
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 

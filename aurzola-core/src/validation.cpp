@@ -1,6 +1,6 @@
 // Copyright (c) 2009-2010 Satoshi Nakamoto
 // Copyright (c) 2009-present The Bitcoin Core developers
-// TAO Revival migration draft: UNTESTED / DO NOT RELEASE
+// Aurzola Profundus development source: UNTESTED / DO NOT RELEASE
 // Distributed under the MIT software license, see the accompanying
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
@@ -4309,7 +4309,7 @@ static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidatio
     if (block.nBits != GetNextWorkRequired(pindexPrev, &block, consensusParams))
         return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "bad-diffbits", "incorrect proof of work");
 
-    // TaoX experimental contextual PoW verification.
+    // Experimental contextual PoW verification.
     // Retain the existing context-free Scrypt anti-DoS check.
     // The selector remains Scrypt-only; RandomX is disabled.
     // Mining templates have not yet solved proof of work.

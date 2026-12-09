@@ -21,7 +21,7 @@
  * Text used to signify that a signed message follows and to prevent
  * inadvertently signing a transaction.
  */
-// Preserve the existing Europa cryptographic domain.
+// Preserve the historical TaoCoin cryptographic domain.
 // Presentation rebranding must not invalidate historical signatures.
 const std::string MESSAGE_MAGIC = "Europa Signed Message:\n";
 

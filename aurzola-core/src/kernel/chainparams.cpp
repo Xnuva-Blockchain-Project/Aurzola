@@ -140,7 +140,7 @@ public:
 
         // Revival predates HD extended-key and Bech32 formats. These extended
         // key prefixes are temporary modern-wallet plumbing, not historical
-        // TAO consensus identity, and are release-gated pending wallet review.
+        // consensus identity, and are release-gated pending wallet review.
         base58Prefixes[EXT_PUBLIC_KEY] = {0x04, 0x88, 0xB2, 0x1E};
         base58Prefixes[EXT_SECRET_KEY] = {0x04, 0x88, 0xAD, 0xE4};
         bech32_hrp = "era";
@@ -216,7 +216,7 @@ public:
 
         consensus.hashGenesisBlock = genesis.GetHash();
 
-        // Pinned TaoX RandomX regtest genesis, independently observed
+        // Pinned RandomX regtest genesis, independently observed
         // through the running node's getblockchaininfo and getblockhash RPCs.
         constexpr uint256 expected_regtest_genesis{
             "ea1e2b682394b7d10fc4efcf1dc01d78abd886bd93f6809db52119e4c5af6000"
