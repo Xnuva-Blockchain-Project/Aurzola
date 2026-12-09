@@ -254,6 +254,11 @@ if(XNUVA_NATIVE_CPU_MINING AND ENABLE_WALLET)
   FetchContent_MakeAvailable(xnuva_pow_wallet_gui)
   include("${xnuva_pow_wallet_gui_SOURCE_DIR}/cmake/XnuvaPowWalletGui.cmake")
   xnuva_add_pow_wallet_gui(xnuva_core_gui)
+  # The shared module headers live outside this Qt source directory.
+  # The inherited moc -p prefix rewrites their generated includes to a
+  # nonexistent local header. Let AUTOMOC/moc resolve the real header paths.
+  # Scope the override to the mixed-source GUI target only.
+  set_property(TARGET xnuva_core_gui PROPERTY AUTOMOC_MOC_OPTIONS "")
   target_sources(xnuva_core_gui PRIVATE cpuminingdialog.cpp cpuminingdialog.h)
   # Preserve the existing native GUI compile guard until the host adapter is reconciled.
   target_compile_definitions(xnuva_core_gui PUBLIC AURZOLA_NATIVE_CPU_MINING=1)
