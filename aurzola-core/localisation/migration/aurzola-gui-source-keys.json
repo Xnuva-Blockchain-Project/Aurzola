@@ -82,5 +82,11 @@
     "context": "CoinControlDialog",
     "old": "Can vary +/- %1 satoshi(s) per input.",
     "new": "Can vary +/- %1 base unit(s) per input."
+  },
+  {
+    "file": "aurzola-core/src/qt/wallet_window.cpp",
+    "context": "BitcoinGUI",
+    "old": "%n active connection(s) to Bitcoin network.",
+    "new": "%n active connection(s) to Aurzola network."
   }
 ]

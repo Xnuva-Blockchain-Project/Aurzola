@@ -4,10 +4,10 @@ Status: experimental architecture foundation.
 
 Active reference implementation: Aurzola Profundus.
 
-The Aurzola source-key inventory contains 14 entries checked against existing
-Qt source paths and branded text. The inherited GUI connection-status entry
-is deferred until its current source location and translation context are
-reconciled. Donor migration evidence remains preserved.
+The Aurzola source-key inventory contains 15 entries checked against existing
+Qt source paths and branded text, including the connection-status string in
+wallet_window.cpp (BitcoinGUI translation context). Donor migration evidence
+is preserved under programme/legacy-evidence/aurzola-r01d-donor-resources.
 
 ## Purpose
 

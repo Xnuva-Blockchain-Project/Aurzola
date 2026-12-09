@@ -75,7 +75,7 @@ class LocalisationFoundationTests(unittest.TestCase):
         )
 
     def test_migration_inventory(self):
-        self.assertEqual(len(self.mapping), 14)
+        self.assertEqual(len(self.mapping), 15)
 
     def test_unique_migration_keys(self):
         keys = [
