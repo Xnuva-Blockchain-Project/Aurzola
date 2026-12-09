@@ -301,7 +301,7 @@ bool HeadersSyncState::ValidateAndStoreHeadersCommitments(std::span<const CBlock
         if (!m_randomx_seed_context_ready) {
             LogDebug(
                 BCLog::NET,
-                "TaoX presync missing authenticated seed context\\n");
+                "Aurzola presync missing authenticated seed context\\n");
             return false;
         }
 
@@ -313,7 +313,7 @@ bool HeadersSyncState::ValidateAndStoreHeadersCommitments(std::span<const CBlock
                 m_consensus_params)) {
             LogDebug(
                 BCLog::NET,
-                "TaoX presync rejected contextual PoW batch\\n");
+                "Aurzola presync rejected contextual PoW batch\\n");
             return false;
         }
     }

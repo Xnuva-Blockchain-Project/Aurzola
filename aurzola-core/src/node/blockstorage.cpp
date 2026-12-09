@@ -472,20 +472,20 @@ bool BlockManager::LoadBlockIndex(const std::optional<uint256>& snapshot_blockha
 
         // Stored block identifiers must match their headers.
         if (header.GetHash() != pindex->GetBlockHash()) {
-            LogError("TaoX startup: block identifier mismatch at height %d", pindex->nHeight);
+            LogError("Aurzola startup: block identifier mismatch at height %d", pindex->nHeight);
             return false;
         }
 
         if (pindex->nHeight == 0) {
             if (parent || pindex->GetBlockHash() != GetConsensus().hashGenesisBlock) {
-                LogError("TaoX startup: invalid genesis index");
+                LogError("Aurzola startup: invalid genesis index");
                 return false;
             }
         } else {
             if (!parent || parent->nHeight != pindex->nHeight - 1 ||
                 !verified_indices.contains(parent) ||
                 header.hashPrevBlock != parent->GetBlockHash()) {
-                LogError("TaoX startup: invalid ancestry at height %d", pindex->nHeight);
+                LogError("Aurzola startup: invalid ancestry at height %d", pindex->nHeight);
                 return false;
             }
         }
@@ -504,7 +504,7 @@ bool BlockManager::LoadBlockIndex(const std::optional<uint256>& snapshot_blockha
             const CBlockIndex* ancestor = parent->GetAncestor(
                 static_cast<int>(*seed_height));
             if (!ancestor || !verified_indices.contains(ancestor)) {
-                LogError("TaoX startup: missing verified RandomX seed at height %d", pindex->nHeight);
+                LogError("Aurzola startup: missing verified RandomX seed at height %d", pindex->nHeight);
                 return false;
             }
             seed = ancestor->GetBlockHash();
@@ -514,7 +514,7 @@ bool BlockManager::LoadBlockIndex(const std::optional<uint256>& snapshot_blockha
             header, algorithm, seed);
         if (!pow_hash ||
             !CheckProofOfWork(*pow_hash, pindex->nBits, GetConsensus())) {
-            LogError("TaoX startup: contextual PoW failed at height %d", pindex->nHeight);
+            LogError("Aurzola startup: contextual PoW failed at height %d", pindex->nHeight);
             return false;
         }
 
@@ -1120,14 +1120,14 @@ bool BlockManager::ReadBlock(CBlock& block, const FlatFilePos& pos, const std::o
 
         if (index) {
             if (index->nBits != block.nBits) {
-                LogError("TaoX disk read: indexed difficulty mismatch");
+                LogError("Aurzola disk read: indexed difficulty mismatch");
                 return false;
             }
 
             if (index->nHeight == 0) {
                 if (index->pprev ||
                     block_hash != GetConsensus().hashGenesisBlock) {
-                    LogError("TaoX disk read: invalid genesis");
+                    LogError("Aurzola disk read: invalid genesis");
                     return false;
                 }
                 pow_hash = block.GetPoWHash();
@@ -1148,7 +1148,7 @@ bool BlockManager::ReadBlock(CBlock& block, const FlatFilePos& pos, const std::o
 
             if (!parent || !parent->phashBlock ||
                 !parent->IsValid(BLOCK_VALID_TREE)) {
-                LogError("TaoX disk read: missing verified RandomX parent");
+                LogError("Aurzola disk read: missing verified RandomX parent");
                 return false;
             }
 
