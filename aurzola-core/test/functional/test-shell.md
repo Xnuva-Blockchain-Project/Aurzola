@@ -1,3 +1,5 @@
+> **Inherited Bitcoin Core engineering reference. Commands, policy descriptions, test selectors, defaults and operational tuning examples require verification against the Aurzola candidate; this is not an approved Aurzola runbook.**
+
 Test Shell for Interactive Environments
 =========================================
 

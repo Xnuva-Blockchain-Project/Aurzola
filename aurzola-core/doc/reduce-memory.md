@@ -1,3 +1,5 @@
+> **Inherited Bitcoin Core engineering reference. Commands, policy descriptions, test selectors, defaults and operational tuning examples require verification against the Aurzola candidate; this is not an approved Aurzola runbook.**
+
 # Reduce Memory
 
 There are a few parameters that can be dialed down to reduce the memory usage of `bitcoind`. This can be useful on embedded systems or small VPSes.
