@@ -85,8 +85,11 @@ options, as all its configuration is set at the top of the file. It runs many ti
 pypy3 contrib/devtools/headerssync-params.py
 ```
 
-gen-bitcoin-conf.sh
-===================
+gen-bitcoin-conf.sh (historical donor tool)
+=========================================
+
+**Do not use this tool to generate Aurzola release configuration.** Its defaults target Bitcoin. The Aurzola package example is `share/examples/aurzola.conf`; full help-derived generation remains a candidate qualification task.
+
 
 Generates a bitcoin.conf file in `share/examples/` by parsing the output from `bitcoind --help`. This script is run during the
 release process to include a bitcoin.conf with the release binaries and can also be run by users to generate a file locally.

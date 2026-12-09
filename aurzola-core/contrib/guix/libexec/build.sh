@@ -312,9 +312,8 @@ mkdir -p "$DISTSRC"
                 ;;
         esac
 
-        # copy over the example bitcoin.conf file. if contrib/devtools/gen-bitcoin-conf.sh
-        # has not been run before buildling, this file will be a stub
-        cp "${DISTSRC}/share/examples/bitcoin.conf" "${DISTNAME}/"
+        # Package only the Aurzola-specific, inert configuration example.
+        cp "${DISTSRC}/share/examples/aurzola.conf" "${DISTNAME}/aurzola.conf"
 
         cp -r "${DISTSRC}/share/rpcauth" "${DISTNAME}/share/"
 

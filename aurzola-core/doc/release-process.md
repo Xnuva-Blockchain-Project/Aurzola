@@ -1,3 +1,5 @@
+> **Inherited Bitcoin Core release process — not an approved Aurzola release procedure.** Use the Aurzola engineering register and Golden Standard gates. Never package the donor Bitcoin configuration or manuals as Aurzola resources.
+
 Release Process
 ====================
 
