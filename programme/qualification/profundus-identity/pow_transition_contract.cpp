@@ -26,4 +26,11 @@ static_assert(RandomXSeedHeight(39, 32, 7) == 38);
 static_assert(RandomXSeedHeight(std::numeric_limits<int>::max(),
                                std::numeric_limits<int>::max(), 1)
               == std::numeric_limits<int>::max() - 1LL);
+// Aurzola's approved recovery and RandomX transition remain distinct.
+static_assert(SelectPoWAlgorithm(18000,19000,2048)==PoWAlgorithm::Scrypt);
+static_assert(SelectPoWAlgorithm(18999,19000,2048)==PoWAlgorithm::Scrypt);
+static_assert(SelectPoWAlgorithm(19000,19000,2048)==PoWAlgorithm::RandomX);
+static_assert(RandomXSeedHeight(19000,19000,2048)==18999);
+static_assert(RandomXSeedHeight(21047,19000,2048)==18999);
+static_assert(RandomXSeedHeight(21048,19000,2048)==21047);
 int main() { return 0; }

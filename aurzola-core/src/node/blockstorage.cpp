@@ -43,6 +43,10 @@
 #include <util/translation.h>
 #include <validation.h>
 
+#include <algorithm>
+#include <future>
+#include <thread>
+#include <vector>
 #include <cerrno>
 #include <compare>
 #include <cstddef>
@@ -457,9 +461,16 @@ bool BlockManager::LoadBlockIndex(const std::optional<uint256>& snapshot_blockha
     std::sort(vSortedByHeight.begin(), vSortedByHeight.end(),
               CBlockIndexHeightOnlyComparator());
 
-    // TAOX_STARTUP_POW_VERIFICATION
-    // Verify ancestry and PoW before accepting chainwork.
-    std::unordered_set<const CBlockIndex*> verified_indices;
+    // Verify historical ancestry and every proof before accepting chainwork.
+    // Scrypt remains serial; immutable RandomX inputs can be hashed in
+    // bounded parallel workers after structural ancestry checks.
+    struct StartupProof {
+        CBlockHeader header;
+        uint256 seed;
+        int height;
+    };
+    std::vector<StartupProof> randomx_proofs;
+    std::unordered_set<const CBlockIndex*> ancestry_checked;
     CBlockIndex* previous_index{nullptr};
     for (CBlockIndex* pindex : vSortedByHeight) {
         if (m_interrupt) return false;
@@ -483,7 +494,7 @@ bool BlockManager::LoadBlockIndex(const std::optional<uint256>& snapshot_blockha
             }
         } else {
             if (!parent || parent->nHeight != pindex->nHeight - 1 ||
-                !verified_indices.contains(parent) ||
+                !ancestry_checked.contains(parent) ||
                 header.hashPrevBlock != parent->GetBlockHash()) {
                 LogError("Aurzola startup: invalid ancestry at height %d", pindex->nHeight);
                 return false;
@@ -503,23 +514,63 @@ bool BlockManager::LoadBlockIndex(const std::optional<uint256>& snapshot_blockha
 
             const CBlockIndex* ancestor = parent->GetAncestor(
                 static_cast<int>(*seed_height));
-            if (!ancestor || !verified_indices.contains(ancestor)) {
+            if (!ancestor || !ancestry_checked.contains(ancestor)) {
                 LogError("Aurzola startup: missing verified RandomX seed at height %d", pindex->nHeight);
                 return false;
             }
             seed = ancestor->GetBlockHash();
         }
 
-        const auto pow_hash = xnuva::consensus_pow::CalculatePoWHash(
-            header, algorithm, seed);
-        if (!pow_hash ||
-            !CheckProofOfWork(*pow_hash, pindex->nBits, GetConsensus())) {
-            LogError("Aurzola startup: contextual PoW failed at height %d", pindex->nHeight);
+        if (*algorithm == xnuva::consensus_pow::PoWAlgorithm::RandomX) {
+            if (!seed) return false;
+            randomx_proofs.push_back({header, *seed, pindex->nHeight});
+        } else {
+            const auto pow_hash = xnuva::consensus_pow::CalculatePoWHash(header, algorithm, seed);
+            if (!pow_hash || !CheckProofOfWork(*pow_hash, pindex->nBits, GetConsensus())) {
+                LogError("Aurzola startup: contextual Scrypt PoW failed at height %d", pindex->nHeight);
+                return false;
+            }
+        }
+        ancestry_checked.insert(pindex);
+        previous_index = pindex;
+        if (pindex->pprev) pindex->BuildSkip();
+    }
+
+    if (!randomx_proofs.empty()) {
+        // Each worker owns its RandomX VM. Two workers bound memory and avoid
+        // creating competing large caches on CPU-mining hosts.
+        const size_t workers=std::min<size_t>(randomx_proofs.size(),
+            std::min<size_t>(2,std::max(1u,std::thread::hardware_concurrency())));
+        const size_t chunk=1+(randomx_proofs.size()-1)/workers;
+        std::vector<std::future<bool>> pending;
+        try {
+            for (size_t first=0; first<randomx_proofs.size(); first+=chunk) {
+                const size_t last=first+std::min(chunk,randomx_proofs.size()-first);
+                pending.push_back(std::async(std::launch::async,[&,first,last] {
+                    for (size_t j=first;j<last;++j) {
+                        if (m_interrupt) return false;
+                        const auto& proof=randomx_proofs[j];
+                        const auto digest=xnuva::consensus_pow::CalculatePoWHash(
+                            proof.header,xnuva::consensus_pow::PoWAlgorithm::RandomX,proof.seed);
+                        if (!digest || !CheckProofOfWork(*digest,proof.header.nBits,GetConsensus())) {
+                            LogError("Aurzola startup: contextual RandomX PoW failed at height %d",proof.height);
+                            return false;
+                        }
+                    }
+                    return true;
+                }));
+            }
+            bool success=true;
+            for (auto& task:pending) if (!task.get()) success=false;
+            if (!success || m_interrupt) return false;
+        } catch (const std::exception& e) {
+            LogError("Aurzola startup: RandomX verification failed: %s",e.what());
             return false;
         }
-
-        verified_indices.insert(pindex);
-        previous_index = pindex;
+    }
+    // No chainwork is reconstructed until every required proof has passed.
+    for (CBlockIndex* pindex : vSortedByHeight) {
+        if (m_interrupt) return false;
         pindex->nChainWork = (pindex->pprev ? pindex->pprev->nChainWork : 0) + GetBlockProof(*pindex);
         pindex->nTimeMax = (pindex->pprev ? std::max(pindex->pprev->nTimeMax, pindex->nTime) : pindex->nTime);
 
@@ -555,9 +606,6 @@ bool BlockManager::LoadBlockIndex(const std::optional<uint256>& snapshot_blockha
             m_dirty_blockindex.insert(pindex);
         }
 
-        if (pindex->pprev) {
-            pindex->BuildSkip();
-        }
     }
 
     return true;
@@ -1132,8 +1180,16 @@ bool BlockManager::ReadBlock(CBlock& block, const FlatFilePos& pos, const std::o
                 }
                 pow_hash = block.GetPoWHash();
             } else {
+                // Previously connected exact disk blocks may be disconnected
+                // after administrative invalidation. Recompute their proof,
+                // but do not treat them as eligible for live admission.
+                const bool stored_history = expected_hash && *expected_hash == block_hash &&
+                    (index->nStatus & BLOCK_VALID_MASK) >= BLOCK_VALID_SCRIPTS &&
+                    (index->nStatus & BLOCK_HAVE_DATA) && (index->nStatus & BLOCK_HAVE_UNDO);
                 pow_hash = xnuva::consensus_pow::CalculateContextualPoWHash(
-                    block, index->pprev, GetConsensus());
+                    block, index->pprev, GetConsensus(), stored_history
+                        ? xnuva::consensus_pow::PoWContext::StoredHistory
+                        : xnuva::consensus_pow::PoWContext::LiveAdmission);
             }
         } else if (GetConsensus().randomx_activation_height == -1 ||
                    block_hash == GetConsensus().hashGenesisBlock) {
