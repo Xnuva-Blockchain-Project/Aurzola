@@ -1,3 +1,5 @@
+> **Inherited Bitcoin Core REST reference. The ports and example networks below are Bitcoin values, not Aurzola defaults. REST availability and security must be verified against the candidate; do not expose an unauthenticated interface publicly. See [Aurzola configuration](aurzola-conf.md).**
+
 Unauthenticated REST Interface
 ==============================
 

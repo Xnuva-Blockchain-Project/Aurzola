@@ -1,3 +1,5 @@
+> **Inherited Bitcoin Core wallet reference — not qualified Aurzola instructions. Do not execute these example commands or use these addresses, wallet paths or descriptor assumptions with Aurzola or existing Europa funds. Aurzola wallet migration, backup and restore require separate qualification.**
+
 # Managing the Wallet
 
 ## 1. Backing Up and Restoring The Wallet

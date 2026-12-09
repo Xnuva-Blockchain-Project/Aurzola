@@ -1,3 +1,5 @@
+> **Aurzola contribution guidance: use the [Aurzola repository](https://github.com/Xnuva-Blockchain-Project/Aurzola) and its issue tracker for non-sensitive work; follow the [security policy](SECURITY.md) for vulnerabilities. Preserve Europa history, upstream attribution and pinned dependencies, and supply evidence for changes. The original Bitcoin Core contributor guide below is historical upstream reference, not Aurzola governance or support instructions.**
+
 Contributing to Bitcoin Core
 ============================
 

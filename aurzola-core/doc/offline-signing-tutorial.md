@@ -1,3 +1,5 @@
+> **Inherited Bitcoin Core signing tutorial — not a qualified Aurzola workflow. Its signet, descriptor, address and PSBT assumptions must not be used for Aurzola funds without independent compatibility and security qualification.**
+
 # Offline Signing Tutorial
 
 This tutorial will describe how to use two instances of Bitcoin Core, one online and one offline, to greatly increase security by not having private keys reside on a networked device.

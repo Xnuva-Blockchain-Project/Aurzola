@@ -14,3 +14,7 @@ Remaining review:
 - Canonical manuals and executable-help-derived documentation require candidate build and package qualification.
 
 R02 remains on hold pending documentation review. No production state or executable source changes.
+
+## Donor-document classification batch
+
+Thirteen directly inspected root, qualification, operator and contributor documents have been labelled with their actual provenance and scope. Original body text remains intact. These warnings prevent historical Denzuve/TaoCoin or Bitcoin instructions being treated as authoritative Aurzola guidance. Remaining platform, network, developer and engineering documentation still requires detailed review. This is not a claim of complete reconciliation.
