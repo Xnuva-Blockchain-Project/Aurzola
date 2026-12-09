@@ -57,7 +57,7 @@ BOOST_AUTO_TEST_CASE(key_io_valid_parse)
 
         SelectParams(*chain);
         bool try_case_flip = metadata.find_value("tryCaseFlip").isNull() ? false : metadata.find_value("tryCaseFlip").get_bool();
-        // Denzuve deliberately retains Base58-only addresses.
+        // Aurzola deliberately retains Base58-only addresses.
         // Inherited witness-address vectors must be rejected.
         const bool witness_v0 =
             try_case_flip &&
@@ -268,7 +268,7 @@ BOOST_AUTO_TEST_CASE(denzuve_foreign_base58_rejection)
 BOOST_AUTO_TEST_CASE(denzuve_native_witness_rejection)
 {
     // Independently generated valid witness addresses.
-    // Denzuve deliberately supports Base58 destinations only.
+    // Aurzola deliberately supports Base58 destinations only.
     SelectParams(ChainType::MAIN);
     // P2WPKH (Bech32)
     BOOST_CHECK(!IsValidDestination(DecodeDestination("tao-disabled1qqypqxpq9qcrsszg2pvxq6rs0zqg3yyc5nfzw6z")));

@@ -452,7 +452,7 @@ BOOST_AUTO_TEST_CASE(script_standard_taproot_builder)
     BOOST_CHECK_EQUAL(
         HexStr(GetScriptForDestination(builder.GetOutput())),
         "51209691d716b5491e60ec42e569c401b9a8c5ed8254b49eb41edb1d12f0c80764fa");
-    // Denzuve deliberately disables witness addresses.
+    // Aurzola deliberately disables witness addresses.
     BOOST_CHECK(EncodeDestination(builder.GetOutput()).empty());
 }
 
@@ -485,7 +485,7 @@ BOOST_AUTO_TEST_CASE(bip341_spk_test_vectors)
         spktest.Finalize(XOnlyPubKey(ParseHex(vec["given"]["internalPubkey"].get_str())));
         BOOST_CHECK_EQUAL(HexStr(GetScriptForDestination(spktest.GetOutput())), vec["expected"]["scriptPubKey"].get_str());
         // BIP350 reference addresses remain preserved in the inherited fixture.
-        // Denzuve retains Base58-only destination encoding.
+        // Aurzola retains Base58-only destination encoding.
         BOOST_CHECK(EncodeDestination(spktest.GetOutput()).empty());
         BOOST_CHECK(!IsValidDestination(DecodeDestination(
             vec["expected"]["bip350Address"].get_str())));
