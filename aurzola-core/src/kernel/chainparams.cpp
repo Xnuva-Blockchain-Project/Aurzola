@@ -1,6 +1,6 @@
 // Copyright (c) 2009-present The Bitcoin Core developers
 // Copyright (c) 2017-present The TaoCoin developers
-// TAO Revival migration draft: UNTESTED / DO NOT RELEASE.
+// Aurzola Profundus development source: UNTESTED / DO NOT RELEASE.
 
 #include <kernel/chainparams.h>
 
@@ -263,17 +263,17 @@ std::unique_ptr<const CChainParams> CChainParams::Main()
 std::unique_ptr<const CChainParams> CChainParams::TestNet()
 {
     throw std::runtime_error(
-        "TAO Revival testnet is unresolved: authoritative source contains a blank genesis placeholder");
+        "Aurzola testnet is unresolved: authoritative source contains a blank genesis placeholder");
 }
 
 std::unique_ptr<const CChainParams> CChainParams::TestNet4()
 {
-    throw std::runtime_error("Bitcoin testnet4 is not a TAO Revival network");
+    throw std::runtime_error("Bitcoin testnet4 is not an Aurzola network");
 }
 
 std::unique_ptr<const CChainParams> CChainParams::SigNet(const SigNetOptions&)
 {
-    throw std::runtime_error("Signet is not a TAO Revival network");
+    throw std::runtime_error("Signet is not an Aurzola network");
 }
 
 std::unique_ptr<const CChainParams> CChainParams::RegTest(const RegTestOptions&)

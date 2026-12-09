@@ -1,4 +1,4 @@
-// TAO Revival Bitcoin Core 31.1 migration draft.
+// Aurzola Profundus development source.
 // UNTESTED / DO NOT RELEASE.
 
 #include <chainparamsbase.h>
@@ -12,7 +12,7 @@
 void SetupChainParamsBaseOptions(ArgsManager& argsman)
 {
     argsman.AddArg("-chain=<chain>",
-                   "Select Denzuve main or isolated regtest chain.",
+                   "Select Aurzola main or isolated regtest chain.",
                    ArgsManager::ALLOW_ANY, OptionsCategory::CHAINPARAMS);
 }
 
@@ -32,7 +32,7 @@ std::unique_ptr<CBaseChainParams> CreateBaseChainParams(const ChainType chain)
     if (chain == ChainType::REGTEST) {
         return std::make_unique<CBaseChainParams>("regtest", 32338);
     }
-    throw std::runtime_error("Unsupported Denzuve network");
+    throw std::runtime_error("Unsupported Aurzola network");
 }
 
 void SelectBaseParams(const ChainType chain)
