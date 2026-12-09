@@ -20,7 +20,7 @@ class LocalisationFoundationTests(unittest.TestCase):
         self.mapping = json.loads(
             (
                 ROOT / "migration/"
-                "denzuve-gui-source-keys.json"
+                "aurzola-gui-source-keys.json"
             ).read_text()
         )
 
@@ -75,7 +75,7 @@ class LocalisationFoundationTests(unittest.TestCase):
         )
 
     def test_migration_inventory(self):
-        self.assertEqual(len(self.mapping), 15)
+        self.assertEqual(len(self.mapping), 14)
 
     def test_unique_migration_keys(self):
         keys = [

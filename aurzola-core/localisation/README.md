@@ -2,7 +2,12 @@
 
 Status: experimental architecture foundation.
 
-Reference implementation: Denzuve Transition Release 1.
+Active reference implementation: Aurzola Profundus.
+
+The Aurzola source-key inventory contains 14 entries checked against existing
+Qt source paths and branded text. The inherited GUI connection-status entry
+is deferred until its current source location and translation context are
+reconciled. Donor migration evidence remains preserved.
 
 ## Purpose
 
