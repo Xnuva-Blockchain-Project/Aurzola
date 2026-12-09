@@ -106,7 +106,6 @@ target_link_libraries(xnuva_core_consensus
 if(DEFINED TAO_ENABLE_RANDOMX OR DEFINED FETCHCONTENT_SOURCE_DIR_TAOX_SHARED_RANDOMX_FOUNDATION)
   message(FATAL_ERROR "Obsolete RandomX build options. Configure a fresh build with XNUVA_ENABLE_RANDOMX and FETCHCONTENT_SOURCE_DIR_XNUVA_SHARED_RANDOMX_FOUNDATION if needed.")
 endif()
-option(XNUVA_ENABLE_RANDOMX "Build the pinned RandomX engine" ON)
 if(XNUVA_ENABLE_RANDOMX)
   include(FetchContent)
   # Keep this exact audited commit until tests justify a controlled update.
@@ -249,13 +248,16 @@ if(ENABLE_WALLET)
     )
     add_windows_resources(xnuva_wallet_tool bitcoin-wallet-res.rc)
     add_windows_application_manifest(xnuva_wallet_tool)
-    target_link_libraries(xnuva_wallet_tool
+    target_link_libraries(xnuva_wallet_tool PRIVATE
       core_interface
       xnuva_core_wallet
       xnuva_core_common
       xnuva_core_util
       Boost::headers
     )
+    if(XNUVA_ENABLE_RANDOMX)
+      target_link_libraries(xnuva_wallet_tool PRIVATE xnuva::randomx_adapter)
+    endif()
     install_binary_component(bitcoin-wallet TARGET xnuva_wallet_tool HAS_MANPAGE)
   endif()
 endif()
@@ -382,7 +384,7 @@ target_link_libraries(xnuva_core_node
     $<TARGET_NAME_IF_EXISTS:USDT::headers>
 )
 # Profundus candidate integration. No new consensus flag or activation.
-if(AURZOLA_ENABLE_QUANTUMSHIELD)
+if(XNUVA_ENABLE_QUANTUMSHIELD)
   include(../cmake/profundus.cmake)
 endif()
 # Phoenix R01: pinned header-only operational resilience policy.
@@ -405,9 +407,8 @@ if(XNUVA_ENABLE_RANDOMX)
   )
 endif()
 
-# Native CPU mining is opt-in at build time and regtest-only at runtime.
-option(AURZOLA_NATIVE_CPU_MINING "Build experimental in-process CPU mining" OFF)
-if(AURZOLA_NATIVE_CPU_MINING)
+# Native CPU mining is compiled by default; actual mining retains explicit runtime admission.
+if(XNUVA_NATIVE_CPU_MINING)
   if(NOT XNUVA_ENABLE_RANDOMX)
     message(FATAL_ERROR "Native CPU mining requires pinned RandomX support")
   endif()
@@ -420,6 +421,9 @@ if(AURZOLA_NATIVE_CPU_MINING)
     GIT_TAG ${XNUVA_MINING_REVISION}
     GIT_SHALLOW FALSE)
   FetchContent_MakeAvailable(aurzola_shared_mining)
+  if(NOT TARGET xnuva::mining)
+    message(FATAL_ERROR "Pinned shared mining target unavailable")
+  endif()
   target_sources(xnuva_core_node PRIVATE node/cpu_mining.cpp)
   target_link_libraries(xnuva_core_node PRIVATE xnuva::mining)
 endif()

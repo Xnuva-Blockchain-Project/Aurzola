@@ -122,7 +122,7 @@ option(BUILD_UTIL_CHAINSTATE "Build experimental aurzola-chainstate executable."
 option(BUILD_KERNEL_LIB "Build experimental bitcoinkernel library." ${BUILD_UTIL_CHAINSTATE})
 cmake_dependent_option(BUILD_KERNEL_TEST "Build tests for the experimental bitcoinkernel library." ON "BUILD_KERNEL_LIB" OFF)
 
-option(AURZOLA_ENABLE_QUANTUMSHIELD "Build Profundus candidate modules (no consensus activation)" OFF)
+include(cmake/XnuvaBuildFeatures.cmake)
 option(ENABLE_WALLET "Enable wallet." ON)
 if(ENABLE_WALLET)
   if(VCPKG_TARGET_TRIPLET)
@@ -628,6 +628,8 @@ if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.29)
   set(CMAKE_SKIP_TEST_ALL_DEPENDENCY FALSE)
 endif()
 
+xnuva_aurzola_check_build_profile()
+
 add_subdirectory(test)
 add_subdirectory(doc)
 
@@ -681,6 +683,10 @@ message("  aurzola-chainstate (experimental) ... ${BUILD_UTIL_CHAINSTATE}")
 message("  libbitcoinkernel (experimental) ..... ${BUILD_KERNEL_LIB}")
 message("  kernel-test (experimental) .......... ${BUILD_KERNEL_TEST}")
 message("Optional features:")
+message("  RandomX support ..................... ${XNUVA_ENABLE_RANDOMX}")
+message("  Native CPU mining ................... ${XNUVA_NATIVE_CPU_MINING}")
+message("  Quantum Shield candidate ............ ${XNUVA_ENABLE_QUANTUMSHIELD}")
+message("  Build profile preflight ............. ${AURZOLA_BUILD_PREFLIGHT}")
 message("  wallet support ...................... ${ENABLE_WALLET}")
 message("  external signer ..................... ${ENABLE_EXTERNAL_SIGNER}")
 message("  ZeroMQ .............................. ${WITH_ZMQ}")

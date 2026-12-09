@@ -22,7 +22,11 @@ if(ENABLE_WALLET)
   target_link_libraries(profundus_wallet_keys PUBLIC profundus_validation)
   target_compile_definitions(xnuva_core_node PRIVATE AURZOLA_QUANTUMSHIELD_WALLET_CANDIDATE=1)
   target_sources(xnuva_core_wallet PRIVATE wallet/profundus_records.cpp)
-  target_link_libraries(xnuva_core_wallet PRIVATE profundus_wallet_keys)
+  # Candidate wallet records use concrete chainstate and cs_main symbols in core_node.
+  # core_node includes wallet/init.cpp; model both static-archive dependencies,
+  # including for the offline wallet utility. No staking dependency is required.
+  target_link_libraries(xnuva_core_wallet PRIVATE profundus_wallet_keys xnuva_core_node)
+  target_link_libraries(xnuva_core_node PRIVATE xnuva_core_wallet)
 endif()
 
 if(BUILD_TESTS)
