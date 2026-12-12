@@ -1,7 +1,7 @@
 name: Aurzola alpha cross-platform build
 on:
   push:
-    branches: [development/christmas-alpha-20261211]
+    branches: [development/christmas-alpha-20261211, development/auz-rel-02-corrections]
     paths:
       - 'aurzola-core/**'
       - 'programme/modules/**'

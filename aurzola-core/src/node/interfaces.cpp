@@ -781,7 +781,10 @@ public:
     {
 #ifdef AURZOLA_ENABLE_QUANTUMSHIELD
         {
-            LOCK(::cs_main);
+            // Called from wallet construction/commit with cs_wallet held.
+            // Never block on the inverse of the native Shield lock order.
+            TRY_LOCK(::cs_main, shield_chain_lock);
+            if (!shield_chain_lock) return false;
             auto& manager = chainman();
             const auto* tip = manager.ActiveTip();
             const auto type = manager.GetParams().GetChainType();
