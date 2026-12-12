@@ -1,4 +1,4 @@
-# Aurzola Christmas Alpha — proposed v1.0.0-alpha.1
+# Aurzola Christmas Alpha — v1.0.0-alpha.1
 
 Experimental public mainnet alpha. Not a production release.
 
@@ -12,4 +12,4 @@ Packaging and smoke scripts adapted from Uminta 12885408b66b1bc92c16639403e87c46
 
 Release together: Ubuntu x86-64, Windows x86-64, Apple Silicon macOS ARM64. Do not publish a partial set. Windows packages use the non-IPC build. macOS is ad-hoc signed, not Apple-notarized; Gatekeeper may restrict startup. Linux requires runtime prerequisites as documented by the qualification workflow. Check SHA256SUMS before using any package.
 
-Publication checklist: exact package hashes, all three native smoke results, focused refusal-path evidence, independent canonical sync evidence, coordinated pre-activation validator/miner upgrade plan, current activation and stall disclosure. The full cryptographic qualification inherited from Uminta is not repeated. No official production release or mining recovery is authorised by this document.
+All three platforms passed the isolated native startup, shutdown, wallet utility and scheduled-Shield status smoke workflow: https://github.com/Xnuva-Blockchain-Project/Aurzola/actions/runs/49009506507. Source-level wallet refusal fixes have independent review acceptance; focused runtime refusal-path checks, independent default canonical network synchronization, and the coordinated validator/miner upgrade plan remain outstanding. Historical inventory passed through block 14,218; new pre-activation blocks and affected reorg ranges require incremental review. Live Aurzola protected receiving and spending have not been demonstrated. Do not assume network-wide Shield enforcement at activation until the relevant validators and miners are coordinated. Do not use protected funds before operational qualification. These are disclosed limitations of this owner-approved experimental alpha, not passed production gates. No official production release or controlled ASIC recovery is authorised.
