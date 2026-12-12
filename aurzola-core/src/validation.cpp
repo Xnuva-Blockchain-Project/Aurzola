@@ -926,9 +926,10 @@ bool MemPoolAccept::PreChecks(ATMPArgs& args, Workspace& ws)
 
     const auto& shield_params=m_active_chainstate.m_chainman.GetConsensus();
     const bool native_shield_active=shield_params.ShieldActiveAt(m_active_chainstate.m_chain.Height()+1);
-    if (shield_params.quantum_shield && !native_shield_active) {
-        // Policy only: do not fund or relay spends of the reserved native
-        // program before scheduled enforcement. Historical blocks unchanged.
+    if (!native_shield_active && !m_active_chainstate.m_chainman.m_options.profundus_regtest_enforcement) {
+        // Policy only: refuse reserved native funding and spends while the
+        // profile is unset or inactive. Preserve the explicitly isolated
+        // regtest enforcement fixture and historical block validity.
         const auto reserved=[](const CScript& script) {
             return script.size()==34 && script[0]==OP_2 && script[1]==32;
         };
