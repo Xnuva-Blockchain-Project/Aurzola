@@ -242,7 +242,7 @@ WalletModel::SendCoinsReturn WalletModel::prepareTransaction(WalletModelTransact
     return SendCoinsReturn(OK);
 }
 
-void WalletModel::sendCoins(WalletModelTransaction& transaction)
+bool WalletModel::sendCoins(WalletModelTransaction& transaction)
 {
     QByteArray transaction_array; /* store serialized transaction */
 
@@ -255,7 +255,12 @@ void WalletModel::sendCoins(WalletModelTransaction& transaction)
         }
 
         auto& newTx = transaction.getWtx();
-        wallet().commitTransaction(newTx, /*value_map=*/{}, std::move(vOrderForm));
+        try {
+            wallet().commitTransaction(newTx, /*value_map=*/{}, std::move(vOrderForm));
+        } catch (const std::runtime_error& err) {
+            Q_EMIT message(tr("Send Coins"), QString::fromStdString(err.what()) + tr(". Check wallet status before retrying."), CClientUIInterface::MSG_ERROR);
+            return false;
+        }
 
         DataStream ssTx;
         ssTx << TX_WITH_WITNESS(*newTx);
@@ -288,6 +293,7 @@ void WalletModel::sendCoins(WalletModelTransaction& transaction)
     }
 
     checkBalanceChanged(m_wallet->getBalances()); // update balance immediately, otherwise there could be a short noticeable delay until pollBalanceChanged hits
+    return true;
 }
 
 OptionsModel* WalletModel::getOptionsModel() const

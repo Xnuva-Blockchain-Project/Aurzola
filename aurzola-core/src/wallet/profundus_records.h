@@ -40,9 +40,9 @@ struct Record {
 // New keys only; atomic record + mandatory immutable format flag.
 // An unlocked encrypted local descriptor wallet is required.
 [[nodiscard]] std::optional<wallet::PublicPair> CreateRecord(
-    ChainstateManager& manager,::wallet::CWallet& owner) noexcept;
+    ChainstateManager& manager,::wallet::CWallet& owner, bool* busy=nullptr) noexcept;
 [[nodiscard]] std::optional<wallet::PublicPair> RecoverRecord(
-    ChainstateManager& manager,::wallet::CWallet& owner) noexcept;
+    ChainstateManager& manager,::wallet::CWallet& owner, bool* busy=nullptr) noexcept;
 } // namespace profundus::wallet_native
 
 namespace profundus::wallet_lab {

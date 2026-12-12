@@ -133,10 +133,16 @@ bool MarkCoverage(::wallet::CWallet& owner,const uint256& scanned_tip) noexcept
     } catch(...) {return false;}
 }
 
-std::optional<wallet::PublicPair> CreateRecord(ChainstateManager& manager,::wallet::CWallet& owner) noexcept
+std::optional<wallet::PublicPair> CreateRecord(ChainstateManager& manager,::wallet::CWallet& owner, bool* busy) noexcept
 {
+    if (busy) *busy=false;
     try {
-        LOCK2(cs_main,owner.cs_wallet);
+        LOCK(cs_main);
+        TRY_LOCK(owner.cs_wallet,wallet_lock);
+        if (!wallet_lock) {
+            if (busy) *busy=true;
+            return {};
+        }
         const auto& genesis=manager.GetConsensus().hashGenesisBlock;
         if (!NativeWalletPolicy(manager) || !owner.HaveChain() ||
             owner.chain().getBlockHash(0)!=genesis) return {};
@@ -182,10 +188,16 @@ std::optional<wallet::PublicPair> CreateRecord(ChainstateManager& manager,::wall
     } catch(...) {return {};}
 }
 
-std::optional<wallet::PublicPair> RecoverRecord(ChainstateManager& manager,::wallet::CWallet& owner) noexcept
+std::optional<wallet::PublicPair> RecoverRecord(ChainstateManager& manager,::wallet::CWallet& owner, bool* busy) noexcept
 {
+    if (busy) *busy=false;
     try {
-        LOCK2(cs_main,owner.cs_wallet);
+        LOCK(cs_main);
+        TRY_LOCK(owner.cs_wallet,wallet_lock);
+        if (!wallet_lock) {
+            if (busy) *busy=true;
+            return {};
+        }
         const auto& genesis=manager.GetConsensus().hashGenesisBlock;
         if (!NativeWalletPolicy(manager) || !owner.HaveChain() ||
             owner.chain().getBlockHash(0)!=genesis) return {};

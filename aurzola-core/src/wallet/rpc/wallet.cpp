@@ -942,9 +942,11 @@ static RPCHelpMan getprotectedaddress()
             auto owner=GetWalletForJSONRPCRequest(request);
             if (!owner) return UniValue::VNULL;
             auto& manager=ProtectedProductionManager(*owner);
+            bool busy=false;
             const auto pair=self.Arg<bool>("create") ?
-                profundus::wallet_native::CreateRecord(manager,*owner) :
-                profundus::wallet_native::RecoverRecord(manager,*owner);
+                profundus::wallet_native::CreateRecord(manager,*owner,&busy) :
+                profundus::wallet_native::RecoverRecord(manager,*owner,&busy);
+            if (busy) throw JSONRPCError(RPC_WALLET_ERROR,"Protected wallet busy; retry the operation");
             if (!pair) throw JSONRPCError(RPC_WALLET_ERROR,"Protected record unavailable; unlocked encrypted local descriptor wallet required");
             const std::vector<unsigned char> commitment(pair->commitment.begin(),pair->commitment.end());
             const CTxDestination destination=WitnessUnknown{2,commitment};
