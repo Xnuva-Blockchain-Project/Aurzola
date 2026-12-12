@@ -2203,6 +2203,15 @@ void MaybeResendWalletTxs(WalletContext& context)
 }
 
 
+bool CWallet::CanFundQuantumShield(const std::vector<CTxOut>& outputs) const
+{
+    const bool reserved = std::any_of(outputs.begin(), outputs.end(), [](const CTxOut& out) {
+        const auto& script = out.scriptPubKey;
+        return script.size() == 34 && script[0] == OP_2 && script[1] == 32;
+    });
+    return !reserved || (HaveChain() && chain().canFundQuantumShield());
+}
+
 bool CWallet::SignTransaction(CMutableTransaction& tx) const
 {
     AssertLockHeld(cs_wallet);
@@ -2224,6 +2233,12 @@ bool CWallet::SignTransaction(CMutableTransaction& tx) const
 
 bool CWallet::SignTransaction(CMutableTransaction& tx, const std::map<COutPoint, Coin>& coins, int sighash, std::map<int, bilingual_str>& input_errors) const
 {
+    if (!CanFundQuantumShield(tx.vout)) {
+        for (size_t i = 0; i < tx.vin.size(); ++i) {
+            input_errors[static_cast<int>(i)] = Untranslated("Quantum Shield funding not active or ready");
+        }
+        return false;
+    }
     // Try to sign with all ScriptPubKeyMans
     for (ScriptPubKeyMan* spk_man : GetAllScriptPubKeyMans()) {
         // spk_man->SignTransaction will return true if the transaction is complete,
@@ -2243,6 +2258,10 @@ std::optional<PSBTError> CWallet::FillPSBT(PartiallySignedTransaction& psbtx, bo
         *n_signed = 0;
     }
     LOCK(cs_wallet);
+    if (!CanFundQuantumShield(psbtx.tx->vout)) {
+        complete = false;
+        return PSBTError::UNSUPPORTED;
+    }
     // Get all of the previous transactions
     for (unsigned int i = 0; i < psbtx.tx->vin.size(); ++i) {
         const CTxIn& txin = psbtx.tx->vin[i];
@@ -2357,6 +2376,9 @@ OutputType CWallet::TransactionChangeType(const std::optional<OutputType>& chang
 void CWallet::CommitTransaction(CTransactionRef tx, mapValue_t mapValue, std::vector<std::pair<std::string, std::string>> orderForm)
 {
     LOCK(cs_wallet);
+    if (!CanFundQuantumShield(tx->vout)) {
+        throw std::runtime_error("Quantum Shield funding not active or ready");
+    }
     WalletLogPrintf("CommitTransaction:\n%s\n", util::RemoveSuffixView(tx->ToString(), "\n"));
 
     // Add tx to wallet, because if it has change it's also ours,

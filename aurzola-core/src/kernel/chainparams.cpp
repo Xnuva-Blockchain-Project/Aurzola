@@ -98,6 +98,10 @@ public:
         // TR2-N: automatic forward activation in the DEVELOPMENT candidate.
         // Recovery at 18000 remains Scrypt. Epoch 2048 is a candidate
         // parameter, not release-qualified. Do not deploy before GSH approval.
+        // AUZ-REL-02: owner-selected forward-only candidate profile.
+        // Deployment held until historical inventory, coordination and
+        // affected-path review are complete. Units count protected inputs.
+        consensus.quantum_shield = Consensus::Params::ShieldActivation{15000, 1, 16};
         consensus.randomx_activation_height = 19000;
         consensus.randomx_seed_epoch_length = 2048;
         consensus.nPowTargetTimespan = 10 * 60;

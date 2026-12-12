@@ -659,6 +659,9 @@ public:
 
     OutputType TransactionChangeType(const std::optional<OutputType>& change_type, const std::vector<CRecipient>& vecSend) const;
 
+    /** Ordinary wallet outputs are unchanged; reserved Shield funding fails closed until ready. */
+    bool CanFundQuantumShield(const std::vector<CTxOut>& outputs) const;
+
     /** Fetch the inputs and sign with SIGHASH_ALL. */
     bool SignTransaction(CMutableTransaction& tx) const EXCLUSIVE_LOCKS_REQUIRED(cs_wallet);
     /** Sign the tx given the input coins and sighash. */

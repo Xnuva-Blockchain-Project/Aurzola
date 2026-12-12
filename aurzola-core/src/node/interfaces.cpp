@@ -2,6 +2,10 @@
 // Distributed under the MIT software license, see the accompanying
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
+#ifdef AURZOLA_ENABLE_QUANTUMSHIELD
+#include <provider.hpp>
+#endif
+
 #include <addrdb.h>
 #include <banman.h>
 #include <blockfilter.h>
@@ -773,6 +777,31 @@ public:
         return GetPruneHeight(chainman().m_blockman, chainman().ActiveChain());
     }
     bool isReadyToBroadcast() override { return !chainman().m_blockman.LoadingBlocks() && !isInitialBlockDownload(); }
+    bool canFundQuantumShield() override
+    {
+#ifdef AURZOLA_ENABLE_QUANTUMSHIELD
+        {
+            LOCK(::cs_main);
+            auto& manager = chainman();
+            const auto* tip = manager.ActiveTip();
+            const auto type = manager.GetParams().GetChainType();
+            if (type == ChainType::REGTEST) {
+                if (!manager.m_options.profundus_regtest_enforcement) return false;
+            } else if (type != ChainType::MAIN || !tip ||
+                       !manager.GetConsensus().ShieldActiveAt(tip->nHeight) ||
+                       tip != manager.m_best_header || manager.IsInitialBlockDownload() ||
+                       manager.m_blockman.LoadingBlocks() || manager.m_interrupt) {
+                return false;
+            }
+        }
+        try {
+            const profundus::pq::Provider provider;
+            return provider.ready();
+        } catch (...) { return false; }
+#else
+        return false;
+#endif
+    }
     bool isInitialBlockDownload() override
     {
         return chainman().IsInitialBlockDownload();
