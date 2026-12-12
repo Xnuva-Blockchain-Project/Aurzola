@@ -47,24 +47,6 @@ bool ProducerRunning(const NodeContext& node)
         !(node.shutdown_signal && *node.shutdown_signal);
 }
 
-// Never take peer-manager/chain locks inside the connection iterator.
-bool HasMiningPeer(NodeContext& node)
-{
-    if (!node.connman || !node.peerman || !node.connman->GetNetworkActive()) return false;
-    std::vector<NodeId> ids;
-    node.connman->ForEachNode([&](CNode* peer) {
-        if (!peer->fDisconnect && peer->fSuccessfullyConnected &&
-            (peer->IsInboundConn() || peer->IsManualConn() ||
-             peer->IsFullOutboundConn() || peer->IsBlockOnlyConn())) ids.push_back(peer->GetId());
-    });
-    for (const auto id:ids) {
-        CNodeStateStats stats{};
-        if (node.peerman->GetNodeStateStats(id,stats) &&
-            (stats.their_services & (NODE_NETWORK|NODE_NETWORK_LIMITED))) return true;
-    }
-    return false;
-}
-
 // Only use a peer observation obtained outside cs_main. This is not an
 // exact-connection recovery quorum; the existing historical recovery gate
 // remains unchanged until its separate review.
@@ -92,9 +74,7 @@ bool MiningReadyLocked(NodeContext& node, bool has_peer,
     snapshot.fresh_tip = tip->GetBlockTime() >= GetTime()-2*60*60;
     if (!loading && snapshot.active_tip_is_best_header && snapshot.fresh_tip) {
         snapshot.initial_download = chain.IsInitialBlockDownload();
-        snapshot.chain_identity_valid = aurzola::security::CanCreateProductionBlock(
-            aurzola::security::MAINNET_CHAIN_IDENTITY_POLICY, tip,
-            snapshot.initial_download, has_peer);
+        snapshot.chain_identity_valid = NormalMainnetMiningReady(chain, has_peer);
     }
     snapshot.template_matches_current_parent = true;
     const bool normal_ready = resilience::may_hash(
@@ -109,7 +89,7 @@ bool MiningReadyLocked(NodeContext& node, bool has_peer,
 bool MiningReady(NodeContext& node, const std::optional<uint256>& expected_parent=std::nullopt)
 {
     if (!ProducerRunning(node)) return false;
-    const bool has_peer=node.chainman->GetParams().GetChainType()==ChainType::MAIN && HasMiningPeer(node);
+    const bool has_peer=node.chainman->GetParams().GetChainType()==ChainType::MAIN && HasEligibleMiningPeer(node);
     LOCK(cs_main);
     return MiningReadyLocked(node,has_peer,expected_parent);
 }
@@ -148,7 +128,7 @@ public:
         options.include_dummy_extranonce=true;
         // MiningReady checked the live connection manager outside cs_main.
         // Supply the same peer interlock required by the block assembler.
-        options.has_mining_peer=[node=&context] { return HasMiningPeer(*node); };
+        options.has_mining_peer=[node=&context] { return HasEligibleMiningPeer(*node); };
         options.allow_stale_tip_recovery=context.args->GetBoolArg("-recoverstalemainnettip",false);
         ApplyArgsManOptions(*context.args,options);
         std::unique_ptr<CBlockTemplate> t;
@@ -232,7 +212,7 @@ public:
         // Output zero is the miner subsidy plus fees. Other coinbase outputs
         // and commitments must not be reported as rewards belonging to the miner.
         const CAmount coinbase_value=block.vtx.at(0)->vout.at(0).nValue;
-        const bool has_peer=chain.GetParams().GetChainType()==ChainType::MAIN && HasMiningPeer(context);
+        const bool has_peer=chain.GetParams().GetChainType()==ChainType::MAIN && HasEligibleMiningPeer(context);
         bool revoked=false;
         const auto admission=[this,stop,parent,has_peer,&revoked] {
             const bool allowed=!stop.stop_requested() &&

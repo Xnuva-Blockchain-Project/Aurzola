@@ -38,6 +38,12 @@ using interfaces::BlockRef;
 
 namespace node {
 class KernelNotifications;
+struct NodeContext;
+
+// Observe network peers before acquiring cs_main.
+bool HasEligibleMiningPeer(NodeContext& node);
+// Caller holds cs_main. Normal admission only; no stale-tip override.
+bool NormalMainnetMiningReady(ChainstateManager& chainman, bool has_peer);
 
 // A transient local template admission failure; not a consensus error.
 class MiningReadinessUnavailable : public std::runtime_error {

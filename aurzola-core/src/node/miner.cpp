@@ -21,6 +21,8 @@
 #include <consensus/validation.h>
 #include <deploymentstatus.h>
 #include <logging.h>
+#include <net.h>
+#include <net_processing.h>
 #include <node/context.h>
 #include <node/kernel_notifications.h>
 #include <policy/feerate.h>
@@ -37,6 +39,36 @@
 #include <numeric>
 
 namespace node {
+
+bool HasEligibleMiningPeer(NodeContext& node)
+{
+    if (!node.connman || !node.peerman || !node.connman->GetNetworkActive()) return false;
+    std::vector<NodeId> ids;
+    node.connman->ForEachNode([&](CNode* peer) {
+        if (!peer->fDisconnect && peer->fSuccessfullyConnected &&
+            (peer->IsInboundConn() || peer->IsManualConn() ||
+             peer->IsFullOutboundConn() || peer->IsBlockOnlyConn())) ids.push_back(peer->GetId());
+    });
+    for (const auto id : ids) {
+        CNodeStateStats stats{};
+        if (node.peerman->GetNodeStateStats(id, stats) &&
+            (stats.their_services & (NODE_NETWORK | NODE_NETWORK_LIMITED))) return true;
+    }
+    return false;
+}
+
+bool NormalMainnetMiningReady(ChainstateManager& chainman, bool has_peer)
+{
+    AssertLockHeld(cs_main);
+    const auto* tip = chainman.ActiveTip();
+    return chainman.GetParams().GetChainType() == ChainType::MAIN &&
+        !chainman.m_interrupt && !chainman.m_blockman.LoadingBlocks() &&
+        tip && tip == chainman.m_best_header && tip->IsValid(BLOCK_VALID_SCRIPTS) &&
+        tip->GetBlockTime() >= GetTime() - 2 * 60 * 60 &&
+        aurzola::security::CanCreateProductionBlock(
+            aurzola::security::MAINNET_CHAIN_IDENTITY_POLICY, tip,
+            chainman.IsInitialBlockDownload(), has_peer);
+}
 
 int64_t GetMinimumTime(const CBlockIndex* pindexPrev, const int64_t difficulty_adjustment_interval)
 {
@@ -148,11 +180,7 @@ std::unique_ptr<CBlockTemplate> BlockAssembler::CreateNewBlock()
     if (chainparams.GetChainType() != ChainType::REGTEST) {
         auto& chainman = m_chainstate.m_chainman;
         const bool loading = chainman.m_blockman.LoadingBlocks();
-        const bool normal_ready = !loading && pindexPrev &&
-            pindexPrev == chainman.m_best_header &&
-            aurzola::security::CanCreateProductionBlock(
-                aurzola::security::MAINNET_CHAIN_IDENTITY_POLICY, pindexPrev,
-                chainman.IsInitialBlockDownload(), has_peer);
+        const bool normal_ready = NormalMainnetMiningReady(chainman, has_peer);
         const bool recovery_ready = aurzola::security::CanRecoverStaleTip(
             aurzola::security::MAINNET_CHAIN_IDENTITY_POLICY,
             aurzola::security::MAINNET_STALE_TIP_RECOVERY, pindexPrev,
@@ -483,6 +511,12 @@ std::unique_ptr<CBlockTemplate> WaitAndCreateNewBlock(ChainstateManager& chainma
         // At this point the tip changed, a full tick went by or we reached
         // the deadline.
 
+        // Observe peers before taking the outer chain lock. The assembler
+        // must not invoke network/peer callbacks under that lock.
+        auto observed_options = assemble_options;
+        const bool observed_peer = chainman.GetParams().GetChainType() != ChainType::REGTEST &&
+            assemble_options.has_mining_peer && assemble_options.has_mining_peer();
+        observed_options.has_mining_peer = [observed_peer] { return observed_peer; };
         // Must release m_tip_block_mutex before locking cs_main, to avoid deadlocks.
         LOCK(::cs_main);
 
@@ -506,7 +540,7 @@ std::unique_ptr<CBlockTemplate> WaitAndCreateNewBlock(ChainstateManager& chainma
             auto new_tmpl{BlockAssembler{
                 chainman.ActiveChainstate(),
                 mempool,
-                assemble_options}
+                observed_options}
                               .CreateNewBlock()};
 
             // If the tip changed, return the new template regardless of its fees.

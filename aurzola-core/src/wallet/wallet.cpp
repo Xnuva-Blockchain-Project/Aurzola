@@ -15,6 +15,7 @@
 #include <common/settings.h>
 #include <common/signmessage.h>
 #include <common/system.h>
+#include <common/types.h>
 #include <consensus/amount.h>
 #include <consensus/consensus.h>
 #include <consensus/validation.h>

@@ -945,7 +945,17 @@ public:
     bool submitSolution(uint32_t version, uint32_t timestamp, uint32_t nonce, CTransactionRef coinbase) override
     {
         AddMerkleRootAndCoinbase(m_block_template->block, std::move(coinbase), version, timestamp, nonce);
-        return chainman().ProcessNewBlock(std::make_shared<const CBlock>(m_block_template->block), /*force_processing=*/true, /*min_pow_checked=*/true, /*new_block=*/nullptr);
+        const auto parent = m_block_template->block.hashPrevBlock;
+        const bool mainnet = chainman().GetParams().GetChainType() == ChainType::MAIN;
+        const bool has_peer = mainnet && HasEligibleMiningPeer(m_node);
+        const auto admission = [this, parent, mainnet, has_peer] {
+            if (!mainnet) return true;
+            const auto* tip = chainman().ActiveTip();
+            return tip && tip->GetBlockHash() == parent &&
+                m_node.connman && m_node.connman->GetNetworkActive() &&
+                NormalMainnetMiningReady(chainman(), has_peer);
+        };
+        return chainman().ProcessNewBlock(std::make_shared<const CBlock>(m_block_template->block), /*force_processing=*/true, /*min_pow_checked=*/true, /*new_block=*/nullptr, admission);
     }
 
     std::unique_ptr<BlockTemplate> waitNext(BlockWaitOptions options) override
@@ -1029,7 +1039,7 @@ public:
 
         BlockAssembler::Options assemble_options{options};
         assemble_options.has_mining_peer = [node = &m_node] {
-            return node->connman && node->connman->GetNodeCount(ConnectionDirection::Both) > 0;
+            return HasEligibleMiningPeer(*node);
         };
         ApplyArgsManOptions(*Assert(m_node.args), assemble_options);
         return std::make_unique<BlockTemplateImpl>(assemble_options, BlockAssembler{chainman().ActiveChainstate(), context()->mempool.get(), assemble_options}.CreateNewBlock(), m_node);

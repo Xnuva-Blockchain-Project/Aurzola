@@ -879,6 +879,8 @@ static RPCHelpMan getblocktemplate()
 
     static unsigned int nTransactionsUpdatedLast;
     const CTxMemPool& mempool = EnsureMemPool(node);
+    const bool mainnet = chainman.GetParams().GetChainType() == ChainType::MAIN;
+    bool observed_peer = mainnet && node::HasEligibleMiningPeer(node);
 
     WAIT_LOCK(cs_main, cs_main_lock);
     uint256 tip{CHECK_NONFATAL(miner.getTip()).value().hash};
@@ -944,7 +946,16 @@ static RPCHelpMan getblocktemplate()
 
         if (!IsRPCRunning())
             throw JSONRPCError(RPC_CLIENT_NOT_CONNECTED, "Shutting down");
-        // TODO: Maybe recheck connections/IBD and (if something wrong) send an expires-immediately template to stop miners?
+        // Re-observe after longpoll without the outer chain lock.
+        {
+            REVERSE_LOCK(cs_main_lock, cs_main);
+            observed_peer = mainnet && node::HasEligibleMiningPeer(node);
+        }
+        tip = CHECK_NONFATAL(miner.getTip()).value().hash;
+    }
+
+    if (mainnet && !node::NormalMainnetMiningReady(chainman, observed_peer)) {
+        throw JSONRPCError(RPC_CLIENT_IN_INITIAL_DOWNLOAD, "Aurzola mining readiness unavailable");
     }
 
     const Consensus::Params& consensusParams = chainman.GetParams().GetConsensus();
@@ -978,10 +989,18 @@ static RPCHelpMan getblocktemplate()
         // a delay to each getblocktemplate call. This differs from typical
         // long-lived IPC usage, where the overhead is paid only when creating
         // the initial template.
-        block_template = miner.createNewBlock({.include_dummy_extranonce = true}, /*cooldown=*/false);
-        CHECK_NONFATAL(block_template);
-
-
+        std::unique_ptr<BlockTemplate> fresh;
+        {
+            REVERSE_LOCK(cs_main_lock, cs_main);
+            fresh = miner.createNewBlock({.include_dummy_extranonce = true}, /*cooldown=*/false);
+            observed_peer = mainnet && node::HasEligibleMiningPeer(node);
+        }
+        if (!fresh || fresh->getBlock().hashPrevBlock != tip ||
+            CHECK_NONFATAL(miner.getTip()).value().hash != tip ||
+            (mainnet && !node::NormalMainnetMiningReady(chainman, observed_peer))) {
+            throw JSONRPCError(RPC_CLIENT_IN_INITIAL_DOWNLOAD, "Aurzola mining parent or readiness changed");
+        }
+        block_template = std::move(fresh);
         // Need to update only after we know createNewBlock succeeded
         pindexPrev = pindexPrevNew;
     }
