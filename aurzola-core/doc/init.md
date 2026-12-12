@@ -1,3 +1,5 @@
+> **Historical Bitcoin Core service documentation.** Do not install these donor service templates for Aurzola. The experimental Aurzola headless-node example is under `contrib/aurzola/`; production deployment requires separate qualification.
+
 Sample init scripts and service configuration for bitcoind
 ==========================================================
 

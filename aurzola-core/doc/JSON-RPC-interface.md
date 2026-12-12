@@ -1,3 +1,5 @@
+> **Inherited Bitcoin Core RPC reference. Executable names, ports, network selection, methods and example data must not be assumed valid for Aurzola. Use the exact qualified candidate's RPC help and [Aurzola configuration](aurzola-conf.md); keep RPC access local by default.**
+
 # JSON-RPC Interface
 
 The headless daemon `bitcoind` has the JSON-RPC API enabled by default, the GUI

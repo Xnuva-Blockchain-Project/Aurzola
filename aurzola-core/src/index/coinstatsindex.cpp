@@ -5,6 +5,8 @@
 #include <index/coinstatsindex.h>
 
 #include <arith_uint256.h>
+#include <aurzola/monetary_policy.h>
+#include <consensus/params.h>
 #include <chain.h>
 #include <chainparams.h>
 #include <coins.h>
@@ -108,7 +110,12 @@ CoinStatsIndex::CoinStatsIndex(std::unique_ptr<interfaces::Chain> chain, size_t 
 
 bool CoinStatsIndex::CustomAppend(const interfaces::BlockInfo& block)
 {
-    const CAmount block_subsidy{GetBlockSubsidy(block.height, Params().GetConsensus())};
+    const auto& params=Params().GetConsensus();
+    // The index accounts for all permitted new issuance, not only the miner
+    // subsidy. The approved recovery advance is counted once at activation.
+    // Subsequent subsidy deductions are already included in GetBlockSubsidy.
+    const CAmount block_subsidy{GetBlockSubsidy(block.height, params) +
+        aurzola::monetary::RecoveryAdvance(block.height,params.nRecoveryActivationHeight)};
     m_total_subsidy += block_subsidy;
 
     // Ignore genesis block
@@ -184,8 +191,17 @@ bool CoinStatsIndex::CustomAppend(const interfaces::BlockInfo& block)
     // the miner did not claim the full block reward. Unclaimed block
     // rewards are also unspendable.
     const CAmount temp_total_unspendable_amount{m_total_unspendables_genesis_block + m_total_unspendables_bip30 + m_total_unspendables_scripts + m_total_unspendables_unclaimed_rewards};
-    const arith_uint256 unclaimed_rewards{(m_total_prevout_spent_amount + m_total_subsidy) - (m_total_new_outputs_ex_coinbase_amount + m_total_coinbase_amount + temp_total_unspendable_amount)};
-    assert(unclaimed_rewards <= arith_uint256(std::numeric_limits<CAmount>::max()));
+    const auto available=m_total_prevout_spent_amount + m_total_subsidy;
+    const auto accounted=m_total_new_outputs_ex_coinbase_amount + m_total_coinbase_amount + temp_total_unspendable_amount;
+    if (accounted>available) {
+        LogError("Aurzola coinstatsindex: outputs exceed accounted issuance at height %d",block.height);
+        return false;
+    }
+    const arith_uint256 unclaimed_rewards{available-accounted};
+    if (unclaimed_rewards>arith_uint256(std::numeric_limits<CAmount>::max())) {
+        LogError("Aurzola coinstatsindex: unclaimed reward out of range at height %d",block.height);
+        return false;
+    }
     m_total_unspendables_unclaimed_rewards += static_cast<CAmount>(unclaimed_rewards.GetLow64());
 
     std::pair<uint256, DBVal> value;
@@ -339,7 +355,8 @@ bool CoinStatsIndex::RevertBlock(const interfaces::BlockInfo& block)
             LogWarning("previous block header belongs to unexpected block %s; expected %s",
                       read_out.first.ToString(), expected_block_hash.ToString());
 
-            if (!m_db->Read(index_util::DBHashKey(expected_block_hash), read_out)) {
+            if (!m_db->Read(index_util::DBHashKey(expected_block_hash), read_out) ||
+                read_out.first != expected_block_hash) {
                 LogError("previous block header not found; expected %s",
                           expected_block_hash.ToString());
                 return false;
@@ -384,7 +401,10 @@ bool CoinStatsIndex::RevertBlock(const interfaces::BlockInfo& block)
     // Check that the rolled back muhash is consistent with the DB read out
     uint256 out;
     m_muhash.Finalize(out);
-    Assert(read_out.second.muhash == out);
+    if (read_out.second.muhash != out) {
+        LogError("Aurzola coinstatsindex: rollback MuHash mismatch at height %d",block.height);
+        return false;
+    }
 
     // Apply the other values from the DB to the member variables
     m_transaction_output_count = read_out.second.transaction_output_count;

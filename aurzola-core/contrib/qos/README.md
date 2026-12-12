@@ -1,3 +1,5 @@
+> **Inherited Bitcoin Core reference. Its commands, network parameters, release-signing identities and feature claims are not Aurzola specifications. Use current Aurzola documentation and verify the exact candidate before applying these instructions.**
+
 ### QoS (Quality of service) ###
 
 This is a Linux bash script that will set up tc to limit the outgoing bandwidth for connections to the Bitcoin network. It limits outbound TCP traffic with a source or destination port of 8333, but not if the destination IP is within a LAN.

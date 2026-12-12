@@ -1,3 +1,5 @@
+> **Upstream Bitcoin Core build/dependency reference, not a qualified Aurzola build or installation recipe. Use the repository INSTALL and current Aurzola engineering register for the source root, feature flags, pinned dependencies and toolchain. Platform and package support must be independently qualified.**
+
 # NetBSD Build Guide
 
 **Updated for NetBSD [10.1](https://netbsd.org/releases/formal-10/NetBSD-10.1.html)**

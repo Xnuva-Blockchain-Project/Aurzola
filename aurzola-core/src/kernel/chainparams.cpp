@@ -1,6 +1,6 @@
 // Copyright (c) 2009-present The Bitcoin Core developers
 // Copyright (c) 2017-present The TaoCoin developers
-// TAO Revival migration draft: UNTESTED / DO NOT RELEASE.
+// Aurzola Profundus development source: UNTESTED / DO NOT RELEASE.
 
 #include <kernel/chainparams.h>
 
@@ -98,6 +98,10 @@ public:
         // TR2-N: automatic forward activation in the DEVELOPMENT candidate.
         // Recovery at 18000 remains Scrypt. Epoch 2048 is a candidate
         // parameter, not release-qualified. Do not deploy before GSH approval.
+        // AUZ-REL-02: owner-selected forward-only candidate profile.
+        // Deployment held until historical inventory, coordination and
+        // affected-path review are complete. Units count protected inputs.
+        consensus.quantum_shield = Consensus::Params::ShieldActivation{15000, 1, 16};
         consensus.randomx_activation_height = 19000;
         consensus.randomx_seed_epoch_length = 2048;
         consensus.nPowTargetTimespan = 10 * 60;
@@ -140,7 +144,7 @@ public:
 
         // Revival predates HD extended-key and Bech32 formats. These extended
         // key prefixes are temporary modern-wallet plumbing, not historical
-        // TAO consensus identity, and are release-gated pending wallet review.
+        // consensus identity, and are release-gated pending wallet review.
         base58Prefixes[EXT_PUBLIC_KEY] = {0x04, 0x88, 0xB2, 0x1E};
         base58Prefixes[EXT_SECRET_KEY] = {0x04, 0x88, 0xAD, 0xE4};
         bech32_hrp = "era";
@@ -216,9 +220,9 @@ public:
 
         consensus.hashGenesisBlock = genesis.GetHash();
 
-        // Pinned TaoX RandomX regtest genesis, independently observed
+        // Pinned RandomX regtest genesis, independently observed
         // through the running node's getblockchaininfo and getblockhash RPCs.
-        const uint256 expected_regtest_genesis{
+        constexpr uint256 expected_regtest_genesis{
             "ea1e2b682394b7d10fc4efcf1dc01d78abd886bd93f6809db52119e4c5af6000"
         };
 
@@ -263,17 +267,17 @@ std::unique_ptr<const CChainParams> CChainParams::Main()
 std::unique_ptr<const CChainParams> CChainParams::TestNet()
 {
     throw std::runtime_error(
-        "TAO Revival testnet is unresolved: authoritative source contains a blank genesis placeholder");
+        "Aurzola testnet is unresolved: authoritative source contains a blank genesis placeholder");
 }
 
 std::unique_ptr<const CChainParams> CChainParams::TestNet4()
 {
-    throw std::runtime_error("Bitcoin testnet4 is not a TAO Revival network");
+    throw std::runtime_error("Bitcoin testnet4 is not an Aurzola network");
 }
 
 std::unique_ptr<const CChainParams> CChainParams::SigNet(const SigNetOptions&)
 {
-    throw std::runtime_error("Signet is not a TAO Revival network");
+    throw std::runtime_error("Signet is not an Aurzola network");
 }
 
 std::unique_ptr<const CChainParams> CChainParams::RegTest(const RegTestOptions&)

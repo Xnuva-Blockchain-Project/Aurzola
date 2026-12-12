@@ -1,3 +1,5 @@
+> **Inherited Bitcoin Core reference. Its commands, network parameters, release-signing identities and feature claims are not Aurzola specifications. Use current Aurzola documentation and verify the exact candidate before applying these instructions.**
+
 # Linearize
 Construct a linear, no-fork, best version of the Bitcoin blockchain.
 

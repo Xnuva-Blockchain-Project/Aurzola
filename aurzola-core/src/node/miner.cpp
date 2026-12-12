@@ -4,6 +4,9 @@
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
 #include <node/miner.h>
+#ifdef AURZOLA_ENABLE_QUANTUMSHIELD
+#include <node/profundus_adapter.h>
+#endif
 #include <aurzola/recovery.h>
 #include <chain_identity_security.h>
 
@@ -18,6 +21,8 @@
 #include <consensus/validation.h>
 #include <deploymentstatus.h>
 #include <logging.h>
+#include <net.h>
+#include <net_processing.h>
 #include <node/context.h>
 #include <node/kernel_notifications.h>
 #include <policy/feerate.h>
@@ -34,6 +39,36 @@
 #include <numeric>
 
 namespace node {
+
+bool HasEligibleMiningPeer(NodeContext& node)
+{
+    if (!node.connman || !node.peerman || !node.connman->GetNetworkActive()) return false;
+    std::vector<NodeId> ids;
+    node.connman->ForEachNode([&](CNode* peer) {
+        if (!peer->fDisconnect && peer->fSuccessfullyConnected &&
+            (peer->IsInboundConn() || peer->IsManualConn() ||
+             peer->IsFullOutboundConn() || peer->IsBlockOnlyConn())) ids.push_back(peer->GetId());
+    });
+    for (const auto id : ids) {
+        CNodeStateStats stats{};
+        if (node.peerman->GetNodeStateStats(id, stats) &&
+            (stats.their_services & (NODE_NETWORK | NODE_NETWORK_LIMITED))) return true;
+    }
+    return false;
+}
+
+bool NormalMainnetMiningReady(ChainstateManager& chainman, bool has_peer)
+{
+    AssertLockHeld(cs_main);
+    const auto* tip = chainman.ActiveTip();
+    return chainman.GetParams().GetChainType() == ChainType::MAIN &&
+        !chainman.m_interrupt && !chainman.m_blockman.LoadingBlocks() &&
+        tip && tip == chainman.m_best_header && tip->IsValid(BLOCK_VALID_SCRIPTS) &&
+        tip->GetBlockTime() >= GetTime() - 2 * 60 * 60 &&
+        aurzola::security::CanCreateProductionBlock(
+            aurzola::security::MAINNET_CHAIN_IDENTITY_POLICY, tip,
+            chainman.IsInitialBlockDownload(), has_peer);
+}
 
 int64_t GetMinimumTime(const CBlockIndex* pindexPrev, const int64_t difficulty_adjustment_interval)
 {
@@ -115,6 +150,7 @@ void BlockAssembler::resetBlock()
     // Reserve space for fixed-size block header, txs count, and coinbase tx.
     nBlockWeight = *Assert(m_options.block_reserved_weight);
     nBlockSigOpsCost = m_options.coinbase_output_max_additional_sigops;
+    m_profundus_fixture_work = 0;
 
     // These counters do not include coinbase tx
     nBlockTx = 0;
@@ -134,19 +170,17 @@ std::unique_ptr<CBlockTemplate> BlockAssembler::CreateNewBlock()
     // getblocktemplate RPC and mining interface consumers must not use it.
     pblock->vtx.emplace_back();
 
+    // Native peer callbacks may need network/peer locks: sample before cs_main.
+    const bool has_peer = chainparams.GetChainType() != ChainType::REGTEST &&
+        m_options.has_mining_peer && m_options.has_mining_peer();
     LOCK(::cs_main);
     CBlockIndex* pindexPrev = m_chainstate.m_chain.Tip();
     // Mainnet templates require the independently qualified canonical history.
     // Regtest is deliberately isolated; unresolved networks remain fail-closed.
     if (chainparams.GetChainType() != ChainType::REGTEST) {
         auto& chainman = m_chainstate.m_chainman;
-        const bool has_peer = m_options.has_mining_peer && m_options.has_mining_peer();
         const bool loading = chainman.m_blockman.LoadingBlocks();
-        const bool normal_ready = !loading && pindexPrev &&
-            pindexPrev == chainman.m_best_header &&
-            aurzola::security::CanCreateProductionBlock(
-                aurzola::security::MAINNET_CHAIN_IDENTITY_POLICY, pindexPrev,
-                chainman.IsInitialBlockDownload(), has_peer);
+        const bool normal_ready = NormalMainnetMiningReady(chainman, has_peer);
         const bool recovery_ready = aurzola::security::CanRecoverStaleTip(
             aurzola::security::MAINNET_CHAIN_IDENTITY_POLICY,
             aurzola::security::MAINNET_STALE_TIP_RECOVERY, pindexPrev,
@@ -154,7 +188,7 @@ std::unique_ptr<CBlockTemplate> BlockAssembler::CreateNewBlock()
             m_options.allow_stale_tip_recovery, GetTime());
         if (chainparams.GetChainType() != ChainType::MAIN ||
             (!normal_ready && !recovery_ready)) {
-            throw std::runtime_error("Aurzola: block production disabled pending canonical chain verification");
+            throw MiningReadinessUnavailable("Aurzola: block production disabled pending canonical chain verification");
         }
     }
     assert(pindexPrev != nullptr);
@@ -260,7 +294,7 @@ std::unique_ptr<CBlockTemplate> BlockAssembler::CreateNewBlock()
     pblock->nBits          = GetNextWorkRequired(pindexPrev, pblock, chainparams.GetConsensus());
     pblock->nNonce         = 0;
 
-    if (m_options.test_block_validity) {
+    if (m_options.test_block_validity || m_chainstate.m_chainman.m_options.profundus_regtest_enforcement) {
         // if nHeight <= 16, and include_dummy_extranonce=false this will fail due to bad-cb-length.
         if (BlockValidationState state{TestBlockValidity(m_chainstate, *pblock, /*check_pow=*/false, /*check_merkle_root=*/false)}; !state.IsValid()) {
             throw std::runtime_error(strprintf("TestBlockValidity failed: %s", state.ToString()));
@@ -345,8 +379,34 @@ void BlockAssembler::addChunks()
             chunk_sig_ops += tx.get().GetSigOpCost();
         }
 
+        // Count the exact authenticated protected prevouts in the chunk
+        // before inclusion, including parents in the mempool. No provider
+        // work here; completed templates still undergo full validation.
+        std::optional<std::uint64_t> candidate_work{m_profundus_fixture_work};
+#ifdef AURZOLA_ENABLE_QUANTUMSHIELD
+        const auto budget=profundus::core_adapter::NativeShieldBudget(chainparams.GetConsensus(),nHeight,
+            m_chainstate.m_chainman.m_options.profundus_regtest_enforcement);
+        if (budget) {
+            CCoinsViewMemPool view(&m_chainstate.CoinsTip(),*m_mempool);
+            std::uint64_t count=0;
+            bool missing=false;
+            for (const auto& entry:selected_transactions) {
+                for (const auto& input:entry.get().GetTx().vin) {
+                    const auto coin=view.GetCoin(input.prevout);
+                    if (!coin || coin->IsSpent()) { missing=true; break; }
+                    const auto& script=coin->out.scriptPubKey;
+                    if (profundus::validation::protected_script({script.data(),script.size()},
+                        profundus::validation::LabEncoding::regtest_v2)) ++count;
+                }
+                if (missing) break;
+            }
+            if (missing) candidate_work.reset();
+            else candidate_work=profundus::tx::charge(m_profundus_fixture_work,count,
+                budget->cost_per_protected_input,budget->limit);
+        }
+#endif
         // Check to see if this chunk will fit.
-        if (!TestChunkBlockLimits(chunk_feerate, chunk_sig_ops) || !TestChunkTransactions(selected_transactions)) {
+        if (!candidate_work || !TestChunkBlockLimits(chunk_feerate, chunk_sig_ops) || !TestChunkTransactions(selected_transactions)) {
             // This chunk won't fit, so we skip it and will try the next best one.
             m_mempool->SkipBuilderChunk();
             ++nConsecutiveFailed;
@@ -358,6 +418,7 @@ void BlockAssembler::addChunks()
             }
         } else {
             m_mempool->IncludeBuilderChunk();
+            m_profundus_fixture_work=*candidate_work;
 
             // This chunk will fit, so add it to the block.
             nConsecutiveFailed = 0;
@@ -450,6 +511,12 @@ std::unique_ptr<CBlockTemplate> WaitAndCreateNewBlock(ChainstateManager& chainma
         // At this point the tip changed, a full tick went by or we reached
         // the deadline.
 
+        // Observe peers before taking the outer chain lock. The assembler
+        // must not invoke network/peer callbacks under that lock.
+        auto observed_options = assemble_options;
+        const bool observed_peer = chainman.GetParams().GetChainType() != ChainType::REGTEST &&
+            assemble_options.has_mining_peer && assemble_options.has_mining_peer();
+        observed_options.has_mining_peer = [observed_peer] { return observed_peer; };
         // Must release m_tip_block_mutex before locking cs_main, to avoid deadlocks.
         LOCK(::cs_main);
 
@@ -473,7 +540,7 @@ std::unique_ptr<CBlockTemplate> WaitAndCreateNewBlock(ChainstateManager& chainma
             auto new_tmpl{BlockAssembler{
                 chainman.ActiveChainstate(),
                 mempool,
-                assemble_options}
+                observed_options}
                               .CreateNewBlock()};
 
             // If the tip changed, return the new template regardless of its fees.

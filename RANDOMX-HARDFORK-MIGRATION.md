@@ -1,3 +1,5 @@
+> **Historical donor design — Denzuve / TAO Revival only. This is not an Aurzola hard-fork specification. See [Aurzola technical specification](programme/docs/AURZOLA-TECHNICAL-SPECIFICATION.md) and [Aurzola transition record](programme/docs/AURZOLA-TR2-RANDOMX-ACTIVATION.md). The original donor text follows unchanged.**
+
 # Denzuve (DZUV) — Proposed continuation of TAO Revival and RandomX hard-fork migration
 
 > Naming update: Denzuve (DZUV) is the selected future public identity of TAO Revival, inspired by the Roman denarius. Historical TaoX/TAOX/TOAX source paths, identifiers and evidence remain valid. Formal clearance and release qualification pending; no live activation.

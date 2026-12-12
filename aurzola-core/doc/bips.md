@@ -1,3 +1,5 @@
+> **Inherited Bitcoin Core reference. Its commands, network parameters, release-signing identities and feature claims are not Aurzola specifications. Use current Aurzola documentation and verify the exact candidate before applying these instructions.**
+
 BIPs that are implemented by Bitcoin Core:
 
 * [`BIP 9`](https://github.com/bitcoin/bips/blob/master/bip-0009.mediawiki): The changes allowing multiple soft-forks to be deployed in parallel have been implemented since **v0.12.1**  ([PR #7575](https://github.com/bitcoin/bitcoin/pull/7575))

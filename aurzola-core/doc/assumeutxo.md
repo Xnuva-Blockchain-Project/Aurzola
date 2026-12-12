@@ -1,3 +1,5 @@
+> **Upstream Bitcoin Core wallet/validation reference, not an independently qualified Aurzola feature or workflow. Verify candidate address types, snapshot commitments, signing methods and supported networks before use; preserve legacy Europa wallet compatibility.**
+
 # Assumeutxo Usage
 
 Assumeutxo is a feature that allows fast bootstrapping of a validating bitcoind

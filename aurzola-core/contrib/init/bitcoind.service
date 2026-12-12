@@ -1,3 +1,7 @@
+# HISTORICAL BITCOIN CORE SERVICE — NOT FOR AURZOLA DEPLOYMENT.
+# Aurzola's experimental headless example is contrib/aurzola/aurzola.service.
+# Do not install or start this donor service as part of Aurzola qualification.
+#
 # It is not recommended to modify this file in-place, because it will
 # be overwritten during package upgrades. If you want to add further
 # options or overwrite existing ones then use

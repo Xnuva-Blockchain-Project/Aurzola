@@ -1,0 +1,224 @@
+name: Profundus integrated core smoke
+on:
+  push:
+    branches: [development/aurzola-profundus, development/profundus-r5-independence, development/profundus-f2n-native, development/profundus-f3-consolidation]
+    paths:
+      - 'aurzola-core/**'
+      - 'programme/modules/profundus-*/**'
+      - '.github/workflows/profundus-core.yml'
+      - 'programme/qualification/profundus-identity/*.cpp'
+      - 'programme/qualification/profundus-identity/*.cmake'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: profundus-core-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  core:
+    if: github.ref == 'refs/heads/development/aurzola-profundus'
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    timeout-minutes: 45
+    steps:
+      - name: Install candidate build dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git build-essential cmake pkgconf python3 libevent-dev libboost-dev libsqlite3-dev libssl-dev
+          dpkg-query -W
+          cmake --version
+          c++ --version
+          pkgconf --modversion openssl
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Configure actual Aurzola core
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git rev-parse HEAD
+          cmake -S aurzola-core -B /tmp/prf-build -DCMAKE_BUILD_TYPE=Release -DAURZOLA_ENABLE_QUANTUMSHIELD=ON -DXNUVA_ENABLE_RANDOMX=ON -DENABLE_IPC=OFF -DENABLE_WALLET=ON -DBUILD_TESTS=ON -DBUILD_GUI=OFF -DWITH_CCACHE=OFF
+      - name: Qualify neutral PoW transition contract and collect identity evidence
+        run: |
+          c++ -std=c++20 -Wall -Wextra -Werror -I aurzola-core/src programme/qualification/profundus-identity/pow_transition_contract.cpp -o /tmp/prf-pow-contract
+          /tmp/prf-pow-contract
+          c++ -std=c++20 -Wall -Wextra -Werror -I aurzola-core/src programme/qualification/profundus-identity/seed_tracker_contract.cpp -o /tmp/prf-seed-contract
+          /tmp/prf-seed-contract
+          c++ -std=c++20 -Wall -Wextra -Werror -I aurzola-core/src programme/qualification/profundus-identity/ancestry_contract.cpp -o /tmp/prf-ancestry-contract
+          /tmp/prf-ancestry-contract
+          c++ -std=c++20 -Wall -Wextra -Werror -I aurzola-core/src programme/qualification/profundus-identity/amount_contract.cpp -o /tmp/prf-amount-contract
+          /tmp/prf-amount-contract
+          c++ -std=c++20 -Wall -Wextra -Werror -I aurzola-core/src programme/qualification/profundus-identity/amount_decimal_contract.cpp -o /tmp/prf-decimal-contract
+          /tmp/prf-decimal-contract
+          c++ -std=c++20 -Wall -Wextra -Werror -I aurzola-core/src programme/qualification/profundus-identity/fee_ratio_contract.cpp -o /tmp/prf-fee-contract
+          /tmp/prf-fee-contract
+          c++ -std=c++20 -Wall -Wextra -Werror -U__SIZEOF_INT128__ -I aurzola-core/src programme/qualification/profundus-identity/fee_ratio_contract.cpp -o /tmp/prf-fee-fallback-contract
+          /tmp/prf-fee-fallback-contract
+          c++ -std=c++20 -Wall -Wextra -Werror -I aurzola-core/src programme/qualification/profundus-identity/tx_structure_contract.cpp -o /tmp/prf-tx-structure-contract
+          /tmp/prf-tx-structure-contract
+          c++ -std=c++20 -Wall -Wextra -Werror -I aurzola-core/src programme/qualification/profundus-identity/tx_locks_contract.cpp -o /tmp/prf-tx-locks-contract
+          /tmp/prf-tx-locks-contract
+          c++ -std=c++20 -Wall -Wextra -Werror -I aurzola-core/src programme/qualification/profundus-identity/tx_value_contract.cpp -o /tmp/prf-tx-value-contract
+          /tmp/prf-tx-value-contract
+          c++ -std=c++20 -Wall -Wextra -Werror -I aurzola-core/src programme/qualification/profundus-identity/merkle_contract.cpp -o /tmp/prf-merkle-contract
+          /tmp/prf-merkle-contract
+          c++ -std=c++20 -Wall -Wextra -Werror -I aurzola-core/src programme/qualification/profundus-identity/merkle_path_contract.cpp -o /tmp/prf-merkle-path-contract
+          /tmp/prf-merkle-path-contract
+          c++ -std=c++20 -Wall -Wextra -Werror -I aurzola-core/src programme/qualification/profundus-identity/target_work_contract.cpp -o /tmp/prf-target-work-contract
+          /tmp/prf-target-work-contract
+          cmake -DCORE_SOURCE="$PWD/aurzola-core" -P programme/qualification/profundus-identity/build_identity_contract.cmake
+          python3 programme/qualification/profundus-identity/audit.py --root . --output /tmp/profundus-identity.json
+          python3 - <<'PY'
+          import json, subprocess
+          with open('/tmp/profundus-identity.json') as f:
+              report = json.load(f)
+          assert report['commit'] == subprocess.check_output(['git','rev-parse','HEAD'], text=True).strip()
+          print('Identity review candidates:', len(report['review_candidates']))
+          print('Legacy Qt contexts:', report['legacy_qt_context_message_counts'])
+          print('Unreadable or invalid XML:', report['unreadable_or_invalid_xml'])
+          print('Inventory only; no identity gate closed.')
+          PY
+      - name: Build integrated candidate and core test
+        run: |
+          cmake --build /tmp/prf-build --parallel 2 --target test_bitcoin profundus_pq_provider_tests profundus_protected_tx_tests profundus_validation_tests profundus_wallet_keys_tests
+      - name: Build canonical command-line executables and verify legacy handles
+        run: |
+          cmake --build /tmp/prf-build --parallel 2 --target xnuva_command xnuva_daemon xnuva_rpc_cli xnuva_wallet_tool xnuva_transaction_tool xnuva_utility
+          cmake --build /tmp/prf-build --parallel 2 --target bitcoin bitcoind bitcoin-cli bitcoin-wallet bitcoin-tx bitcoin-util
+          for name in aurzola aurzolad aurzola-cli aurzola-wallet aurzola-tx aurzola-util; do
+            test -x "/tmp/prf-build/bin/$name"
+          done
+      - name: Verify canonical archive filenames
+        run: |
+          for name in xnuva_core_crypto xnuva_core_util xnuva_core_common xnuva_core_node xnuva_core_consensus xnuva_core_wallet xnuva_core_cli xnuva_core_clientversion xnuva_randomx_adapter; do
+            test -f "/tmp/prf-build/lib/lib$name.a"
+          done
+      - name: Qualify exact affected native regression inventory
+        run: |
+          python3 - <<'PY'
+          import json, subprocess, xml.etree.ElementTree as ET
+          expected = {'pow_tests', 'amount_tests', 'feefrac_tests', 'transaction_tests', 'merkle_tests'}
+          base = ['ctest', '--test-dir', '/tmp/prf-build', '-R', '^(pow_tests|amount_tests|feefrac_tests|transaction_tests|merkle_tests)$']
+          names = [t['name'] for t in json.loads(subprocess.check_output(base + ['--show-only=json-v1']))['tests']]
+          if len(names) != len(expected) or set(names) != expected:
+              raise SystemExit(f'Unexpected native inventory: {names}')
+          report = '/tmp/prf-native-results.xml'
+          subprocess.run(base + ['--output-on-failure', '--no-tests=error', '--output-junit', report], check=True)
+          cases = list(ET.parse(report).getroot().iter('testcase'))
+          passed = [c.get('name') for c in cases if c.get('status','run') == 'run'
+                    and not any(c.find(t) is not None for t in ('failure','error','skipped'))]
+          if len(cases) != len(expected) or len(passed) != len(expected) or set(passed) != expected:
+              raise SystemExit(f'Native regression incomplete: {passed}')
+          PY
+      - name: Execute exact new test inventory
+        run: |
+          python3 - <<'PY'
+          import json, subprocess, xml.etree.ElementTree as ET
+          build = '/tmp/prf-build'
+          expected = {'profundus.pq_provider_smoke', 'profundus.protected_tx',
+                      'profundus.validation_candidate', 'profundus.wallet_keys_candidate',
+                      'profundus_adapter_tests'}
+          pattern = r'^(profundus\.|profundus_adapter_tests$)'
+          base = ['ctest', '--test-dir', build, '-R', pattern]
+          inventory = json.loads(subprocess.check_output(base + ['--show-only=json-v1']))
+          names = [x['name'] for x in inventory['tests']]
+          if len(names) != len(expected) or set(names) != expected:
+              raise SystemExit(f'Unexpected inventory: {names}')
+          report = '/tmp/prf-results.xml'
+          subprocess.run(base + ['--output-on-failure', '--no-tests=error',
+                                 '--output-junit', report], check=True)
+          cases = list(ET.parse(report).getroot().iter('testcase'))
+          passed = [c.get('name') for c in cases
+                    if c.get('status', 'run') == 'run'
+                    and not any(c.find(t) is not None for t in ('failure','error','skipped'))]
+          if len(cases) != len(expected) or len(passed) != len(expected) or set(passed) != expected:
+              raise SystemExit(f'Not every required test passed: {passed}')
+          print('Candidate core smoke only; no production QS gate closed.')
+          PY
+
+  r5-native-candidate:
+    if: github.ref == 'refs/heads/development/profundus-r5-independence' || github.ref == 'refs/heads/development/profundus-f2n-native' || github.ref == 'refs/heads/development/profundus-f3-consolidation'
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    timeout-minutes: 60
+    steps:
+      - name: Install existing core build dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git build-essential cmake pkgconf python3 libevent-dev libboost-dev libsqlite3-dev libssl-dev
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Check integrated batch runner entrypoint
+        run: |
+          python3 -B programme/qualification/profundus-batch/run_batch.py --help
+          if python3 -B programme/qualification/profundus-batch/run_batch.py /tmp/prf-invalid --core; then
+            echo 'Unexpected acceptance of unpinned or non-isolated campaign'
+            exit 1
+          fi
+          test ! -e /tmp/prf-invalid
+      - name: Configure and build native candidate test
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git rev-parse HEAD
+          cmake -S aurzola-core -B /tmp/prf-build -DCMAKE_BUILD_TYPE=Release -DAURZOLA_ENABLE_QUANTUMSHIELD=ON -DPROFUNDUS_TEST_QUEUED_IMPORT_FAULT=ON -DXNUVA_ENABLE_RANDOMX=ON -DENABLE_IPC=OFF -DENABLE_WALLET=ON -DBUILD_TESTS=ON -DBUILD_GUI=OFF -DWITH_CCACHE=OFF
+          grep -Fx 'PROFUNDUS_TEST_QUEUED_IMPORT_FAULT:BOOL=ON' /tmp/prf-build/CMakeCache.txt
+          cmake --build /tmp/prf-build --parallel 2 --target test_bitcoin profundus_validation_tests
+      - name: Verify independent header include precedence and affected suites
+        if: github.ref == 'refs/heads/development/profundus-f3-consolidation'
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, shlex
+          root=pathlib.Path('/tmp/prf-build')
+          pins=json.load(open('aurzola-core/cmake/ProfundusModulePins.json'))['modules']
+          flags=(root/'src/CMakeFiles/xnuva_core_consensus.dir/flags.make').read_text()
+          includes=next(line.split('=',1)[1] for line in flags.splitlines() if line.startswith('CXX_INCLUDES ='))
+          args=shlex.split(includes)
+          native='-I'+str(pathlib.Path('aurzola-core/src').resolve())
+          for m in pins:
+              checkout=root/'_deps'/(m['key']+'-src')
+              assert checkout.is_dir(), m['repository']
+              imported='-I'+str(checkout/'include')
+              assert imported in args and native in args and args.index(imported) < args.index(native), m['repository']
+          PY
+          ctest --test-dir /tmp/prf-build -R '^(amount_tests|feefrac_tests|transaction_tests|merkle_tests)$' --output-on-failure --no-tests=error
+      - name: Qualify renamed diagnostic targets and affected PoW suite
+        if: github.ref == 'refs/heads/development/profundus-f3-consolidation'
+        run: |
+          cmake --build /tmp/prf-build --parallel 2 --target xnuva-randomx-selftest xnuva-randomx-wrong-seed-test xnuva-headerssync-regression
+          for name in xnuva-randomx-selftest xnuva-randomx-wrong-seed-test xnuva-headerssync-regression; do
+            test -x "/tmp/prf-build/bin/$name"
+          done
+          for name in tao-randomx-selftest tao-randomx-wrong-seed-test taox-headerssync-regression; do
+            test ! -e "/tmp/prf-build/bin/$name"
+          done
+          ctest --test-dir /tmp/prf-build -R '^pow_tests$' --output-on-failure --no-tests=error
+      - name: Execute standalone RandomX and header-sync diagnostics
+        if: github.ref == 'refs/heads/development/profundus-f3-consolidation'
+        timeout-minutes: 15
+        run: |
+          set -eu
+          /tmp/prf-build/bin/xnuva-randomx-selftest
+          /tmp/prf-build/bin/xnuva-randomx-wrong-seed-test
+          /tmp/prf-build/bin/xnuva-headerssync-regression
+          echo 'Offline diagnostic execution only; no live chain or activation qualification.'
+      - name: Execute affected native adapter suite only
+        run: |
+          ctest --test-dir /tmp/prf-build -R '^(profundus_adapter_tests|profundus\.validation_candidate)$' --verbose --output-on-failure --no-tests=error
+          echo 'Candidate adapter and result transport only; no live consensus qualification.'
+      - name: Execute isolated two-process protected wallet recovery
+        if: github.ref == 'refs/heads/development/profundus-f3-consolidation'
+        timeout-minutes: 10
+        run: |
+          set -eu
+          umask 077
+          root=$(mktemp -d)
+          trap 'rm -rf "$root"' EXIT
+          export PROFUNDUS_BACKUP_ROOT="$root"
+          export PROFUNDUS_BACKUP_PHASE=write
+          /tmp/prf-build/bin/test_bitcoin --run_test=profundus_adapter_tests/regtest_cross_process_wallet_backup --catch_system_error=no --log_level=message -- DEBUG_LOG_OUT
+          test -s "$root/fixture-backup/owner.sqlite"
+          test -s "$root/fixture-backup/sidecar.sqlite"
+          test "$(wc -c < "$root/fixture-backup/commitment.bin")" -eq 32
+          export PROFUNDUS_BACKUP_PHASE=read
+          /tmp/prf-build/bin/test_bitcoin --run_test=profundus_adapter_tests/regtest_cross_process_wallet_backup --catch_system_error=no --log_level=message -- DEBUG_LOG_OUT
+          echo 'Separate-process encrypted key recovery and disposable chain spend only; historical chain restart remains unqualified.'

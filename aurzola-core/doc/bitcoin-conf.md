@@ -1,3 +1,5 @@
+> **Historical Bitcoin Core documentation — not Aurzola installation instructions.** See [Aurzola configuration](aurzola-conf.md) for the current development guidance. Do not copy the donor configuration or use its network defaults for Aurzola.
+
 # `bitcoin.conf` Configuration File
 
 The configuration file is used by `bitcoind`, `bitcoin-qt` and `bitcoin-cli`.

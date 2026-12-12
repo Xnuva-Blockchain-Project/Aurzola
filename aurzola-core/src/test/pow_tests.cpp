@@ -2,10 +2,13 @@
 // Distributed under the MIT software license, see the accompanying
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
+#include <arith_uint256.h>
 #include <chain.h>
+#include <consensus/pow/retarget_arithmetic.h>
+#include <consensus/pow/target_work.h>
 #include <chainparams.h>
 #include <pow.h>
-#include <tao/consensus/pow_algorithm.h>
+#include <consensus/pow/pow_algorithm.h>
 #include <test/util/random.h>
 #include <test/util/common.h>
 #include <test/util/setup_common.h>
@@ -215,8 +218,8 @@ BOOST_AUTO_TEST_CASE(ChainParams_SIGNET_sanity)
 }
 
 
-// TaoX experimental activation policy. This fixture does not enable mainnet.
-BOOST_AUTO_TEST_CASE(taox_randomx_activation_boundary)
+// RandomX activation boundary policy. This fixture does not enable mainnet.
+BOOST_AUTO_TEST_CASE(randomx_activation_boundary)
 {
     auto params = CreateChainParams(*m_node.args, ChainType::MAIN)->GetConsensus();
 
@@ -224,9 +227,9 @@ BOOST_AUTO_TEST_CASE(taox_randomx_activation_boundary)
     BOOST_REQUIRE_EQUAL(params.randomx_activation_height, 19000);
     BOOST_REQUIRE_EQUAL(params.randomx_seed_epoch_length, 2048);
 
-    using taox::consensus::PoWAlgorithm;
-    using taox::consensus::SelectPoWAlgorithm;
-    using taox::consensus::RandomXSeedHeight;
+    using xnuva::consensus_pow::PoWAlgorithm;
+    using xnuva::consensus_pow::SelectPoWAlgorithm;
+    using xnuva::consensus_pow::RandomXSeedHeight;
 
     BOOST_CHECK_EQUAL(params.nRecoveryActivationHeight, 18000);
     BOOST_REQUIRE(SelectPoWAlgorithm(params.nRecoveryActivationHeight, params));
@@ -253,7 +256,7 @@ BOOST_AUTO_TEST_CASE(taox_randomx_activation_boundary)
     BOOST_CHECK_EQUAL(*RandomXSeedHeight(23096, params), 23095);
 }
 
-BOOST_AUTO_TEST_CASE(taox_randomx_difficulty_continuity)
+BOOST_AUTO_TEST_CASE(randomx_difficulty_continuity)
 {
     auto params = CreateChainParams(*m_node.args, ChainType::MAIN)->GetConsensus();
 
@@ -323,6 +326,45 @@ BOOST_AUTO_TEST_CASE(aurzola_retarget_fast_slow_and_clamped)
     BOOST_CHECK(!PermittedDifficultyTransition(params,19000,base,0x1d040001U));
     BOOST_CHECK(!PermittedDifficultyTransition(params,19001,base,0x1d020000U));
     BOOST_CHECK(PermittedDifficultyTransition(params,19001,base,base));
+}
+
+// Deliberately small exact integer fixtures with the native fixed-width type.
+BOOST_AUTO_TEST_CASE(neutral_legacy_retarget_arithmetic)
+{
+    using xnuva::consensus_pow::ScaleLegacyTarget;
+    const arith_uint256 limit{1000};
+    BOOST_CHECK(ScaleLegacyTarget(arith_uint256{101}, limit, 3, 2) == 151);
+    // High-bit branch discards an odd low bit before scaling, then shifts back.
+    BOOST_CHECK(ScaleLegacyTarget(arith_uint256{513}, limit, 3, 2) == 768);
+    BOOST_CHECK(ScaleLegacyTarget(arith_uint256{513}, limit, 1, 3) == 170);
+    BOOST_CHECK(ScaleLegacyTarget(arith_uint256{513}, limit, 4, 1) == 1000);
+    // Independent synthetic limit / period configuration.
+    const arith_uint256 other_limit{2000};
+    BOOST_CHECK(ScaleLegacyTarget(arith_uint256{1025}, other_limit, 5, 4) == 1280);
+    BOOST_CHECK(ScaleLegacyTarget(arith_uint256{1023}, other_limit, 5, 4) == 1278);
+}
+
+BOOST_AUTO_TEST_CASE(neutral_target_work_contract)
+{
+    using namespace xnuva::consensus_pow;
+    // Compact 0x01010000 decodes to 1, giving 2^255 work.
+    const auto one = DecodePositiveTarget<arith_uint256>(0x01010000U);
+    BOOST_REQUIRE(one.has_value());
+    BOOST_CHECK(*one == 1);
+    arith_uint256 expected{1};
+    expected <<= 255;
+    BOOST_CHECK(WorkForCompact<arith_uint256>(0x01010000U) == expected);
+    BOOST_CHECK(GetBitsProof(0x01010000U) == expected);
+    // 0x01030000 decodes to 3; 2^256 / 4 = 2^254.
+    expected >>= 1;
+    BOOST_CHECK(WorkForCompact<arith_uint256>(0x01030000U) == expected);
+    BOOST_CHECK(!DecodeLimitedTarget<arith_uint256>(0x01030000U, arith_uint256{2}));
+    BOOST_CHECK(DecodeLimitedTarget<arith_uint256>(0x01030000U, arith_uint256{3}).has_value());
+    for (const auto bits : {0U, 0x01810000U, 0x23010000U}) {
+        BOOST_CHECK(!DecodePositiveTarget<arith_uint256>(bits));
+        BOOST_CHECK(WorkForCompact<arith_uint256>(bits) == 0);
+        BOOST_CHECK(GetBitsProof(bits) == 0);
+    }
 }
 
 BOOST_AUTO_TEST_SUITE_END()

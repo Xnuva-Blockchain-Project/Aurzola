@@ -776,6 +776,181 @@ Signing is only possible with addresses of the type &apos;legacy&apos;.</source>
         <source>Original message:</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>&amp;Mining</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Manage CPU mining</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Quantum Shield</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Rename wallet display name...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Wallet display name</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Display name (empty resets to original; wallet file is unchanged):</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Quantum Shield Help</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Quantum Shield receiving address...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Select a wallet and turn off privacy mode to display a public receiving address.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>An unlocked encrypted local wallet is required.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Create protected receiving record</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Create the protected receiving record for this wallet? Back up the encrypted wallet after creation. Its protected receiving address will be reused.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Production protected receiving is not available on this network.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Protected receiving address</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Back up your wallet before receiving funds. Copy this public address:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Copy this public protected receiving address:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Protected address unavailable. Check the selected wallet, unlock state and network readiness.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Quantum Shield send payment...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Protected payment</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Select and unlock the encrypted protected wallet and turn off privacy mode.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Recipient address:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Exact amount (AUZV):</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Invalid amount.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Exact total fee (AUZV):</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Invalid fee.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Available protected outputs cannot cover this amount and fee within the %1-input authorization limit. Reduce the amount or make separate explicitly approved payments. Nothing has been signed or broadcast.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Payment construction was refused before approval. Check recipient and change against relay dust limits, input availability and the exact fee. Nothing has been signed or broadcast.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Approve protected payment</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Send %1 to %2?
+Total fee: %3
+Protected change: %4
+Approve this exact transaction for dual signing?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Broadcast protected payment</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The signed payment passed local admission checks. Broadcast transaction %1?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Transaction submitted: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Broadcast outcome is uncertain. Check transaction %1 before retrying.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Payment was not broadcast. Check protected coverage, funds, fee, recipient and wallet state.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Production Quantum Shield active</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Quantum Shield activation pending</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Protected inventory is not available on this network.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Protected inventory is not reconciled to the observed chain tip. Refresh to retry.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Verified protected inventory, separate from ordinary balances.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Inventory unavailable. The wallet may be locked, busy, or lack a protected record.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Mining (stopping)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Mining (active)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unit to show amounts in. Click to select another unit.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>CoinControlDialog</name>
@@ -1741,6 +1916,26 @@ The migration process will create a backup of the wallet before migrating. This 
     </message>
     <message>
         <source>The supplied proxy address is invalid.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Embedded &quot;%1&quot;</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Default system font &quot;%1&quot;</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Custom…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Participation</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The configuration file is used to specify advanced user options which override GUI settings. </source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -5338,6 +5533,367 @@ Please try running the latest software version.
     </message>
     <message>
         <source>The %s developers</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>CpuMiningPage</name>
+    <message>
+        <source>Stopped</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Mainnet mining requires explicit startup permission, a synchronised node and connected peers.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Mainnet qualification is the operational target. Other network rewards are not production funds.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Preparing mining dataset...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Mining</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Waiting for eligible work</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Mining stopped due to an error.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Hidden</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No wallet loaded</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 TH/s</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 GH/s</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 MH/s</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 kH/s</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 H/s</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Hash rate history</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Session start</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>30 min earlier</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Session end</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Now</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>CPU Mining</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Mining uses electricity and generates heat. Rewards are not guaranteed. Mining does not start automatically.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Mining session</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Network and rewards</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unavailable</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>CPU workers:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Local acceptance total, not a spendable balance. May not reflect later reorganisations.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Start Mining</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Stop Mining</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Advanced</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Mining diagnostics</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Mining start declined by the host.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Mining start could not be confirmed. Requesting a safe stop.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Stop request failed. Retrying safely; use native shutdown if needed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Stopping safely...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Stop requested; awaiting confirmation.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Total hashes: %1
+Peak rolling rate: %2
+Stale submissions: %3
+Stop elapsed: %4</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 s</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Mining status unavailable.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Status:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Algorithm:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Reward wallet:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Session time:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Current hash rate:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Average hash rate:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Block height:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Next work difficulty:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Next miner subsidy:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Accepted blocks:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Rejected blocks:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Session rewards:</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>WalletGui</name>
+    <message>
+        <source>Choose whether to show CPU mining controls. Mining does not start automatically.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Enable CPU mining</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Mining uses computer resources. Rewards are not guaranteed. Turning mining off requests a safe stop through the host application. This preference affects this GUI only.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Wallet:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Quantum Shield Guide</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Quantum Shield</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Protected balances</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Immature holdings remain subject to the network’s spend-maturity rules.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Refresh Quantum Shield status</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unlock wallet</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Lock wallet</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Wallet unlock request failed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Wallet lock request failed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Quantum Shield Help</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Protection status unavailable.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unavailable</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Hidden</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Wallet: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No wallet loaded</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Wallet locked. Unlock to verify protected holdings. Lock again when finished.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Locked</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>What is it?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Extra cryptographic protection designed to resist future quantum computers. No system guarantees absolute security.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Are my coins protected?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Ordinary coins are not automatically protected. Check the network status and verified protected balance. A wallet name or available cryptographic provider alone does not establish protection.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Understanding your balances</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Available means verified, unreserved holdings. Reserved means set aside or subject to a pending spend. Immature means subject to spend-maturity rules. Pending means unconfirmed incoming funds. Total is the sum of these four amounts.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Receiving and sending</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Protected receiving, spending and conversion require explicit network and wallet support. Do not use experimental controls with real funds. Production instructions will be available when these functions are qualified.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Backups and recovery</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Keep your wallet backup and passphrase safe. Protected holdings require the relevant protected key records. Verify recovery before relying on any backup.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Why is my balance unavailable?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The wallet may be locked, busy, missing a protected record or not fully reconciled. Unavailable is not zero. Unlock using normal wallet controls only if you choose to, then refresh.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Available protected holdings</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Reserved</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Immature (spend maturity)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Pending incoming</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Total protected holdings</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

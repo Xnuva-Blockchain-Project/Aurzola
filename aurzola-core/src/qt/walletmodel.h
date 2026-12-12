@@ -98,7 +98,7 @@ public:
     SendCoinsReturn prepareTransaction(WalletModelTransaction &transaction, const wallet::CCoinControl& coinControl);
 
     // Send coins to a list of recipients
-    void sendCoins(WalletModelTransaction& transaction);
+    bool sendCoins(WalletModelTransaction& transaction);
 
     // Wallet encryption
     bool setWalletEncrypted(const SecureString& passphrase);
@@ -141,6 +141,9 @@ public:
 
     QString getWalletName() const;
     QString getDisplayName() const;
+#ifdef AURZOLA_NATIVE_CPU_MINING
+    void setDisplayAlias(const QString& alias);
+#endif
 
     bool isMultiwallet() const;
 

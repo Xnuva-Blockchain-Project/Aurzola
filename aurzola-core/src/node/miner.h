@@ -17,6 +17,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 
 #include <boost/multi_index/identity.hpp>
 #include <boost/multi_index/indexed_by.hpp>
@@ -37,6 +38,18 @@ using interfaces::BlockRef;
 
 namespace node {
 class KernelNotifications;
+struct NodeContext;
+
+// Observe network peers before acquiring cs_main.
+bool HasEligibleMiningPeer(NodeContext& node);
+// Caller holds cs_main. Normal admission only; no stale-tip override.
+bool NormalMainnetMiningReady(ChainstateManager& chainman, bool has_peer);
+
+// A transient local template admission failure; not a consensus error.
+class MiningReadinessUnavailable : public std::runtime_error {
+public:
+    using std::runtime_error::runtime_error;
+};
 
 static const bool DEFAULT_PRINT_MODIFIED_FEE = false;
 
@@ -68,6 +81,7 @@ private:
     uint64_t nBlockWeight;
     uint64_t nBlockTx;
     uint64_t nBlockSigOpsCost;
+    uint64_t m_profundus_fixture_work{0};
     CAmount nFees;
 
     // Chain context for the block

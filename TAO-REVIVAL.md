@@ -1,3 +1,5 @@
+> **Historical donor-chain record — TaoCoin Revival only. Its genesis, fork point, ports and network magic are not Aurzola values. See [Aurzola technical specification](programme/docs/AURZOLA-TECHNICAL-SPECIFICATION.md). Original donor text follows unchanged.**
+
 # TaoCoin Revival
 
 TaoCoin Revival is a successor fork of the preserved TaoCoin legacy codebase.

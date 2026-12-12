@@ -1409,6 +1409,10 @@ static util::Result<CreatedTransactionResult> CreateTransactionInternal(
         return util::Error{error};
     }
 
+    // Check final recipients and actual change even for unsigned construction.
+    if (!wallet.CanFundQuantumShield(txNew.vout)) {
+        return util::Error{Untranslated("Quantum Shield funding not active or ready")};
+    }
     if (sign && !wallet.SignTransaction(txNew)) {
         return util::Error{_("Signing transaction failed")};
     }

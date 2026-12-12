@@ -1,3 +1,5 @@
+> **Historical Transition Release 1 foundation record. Donor Denzuve tests are not Aurzola evidence; the historical issuance ceiling is a requirement to reconcile, not demonstrated cumulative issuance. Current release status and parameters are in the Aurzola technical specification.**
+
 # Aurzola Transition Release 1
 
 Foundation established: 2026-11-28

@@ -1,3 +1,5 @@
+> **Inherited Bitcoin Core filesystem reference. Its paths, filenames and supported networks are not Aurzola defaults. See [Aurzola configuration](aurzola-conf.md) and the [technical specification](../../programme/docs/AURZOLA-TECHNICAL-SPECIFICATION.md). Do not use this document as a migration runbook.**
+
 # Bitcoin Core file system
 
 **Contents**

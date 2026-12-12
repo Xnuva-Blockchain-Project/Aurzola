@@ -1,3 +1,5 @@
+> **Upstream Bitcoin Core networking reference. Foreign ports, peer lists, network identities, commands and defaults are not Aurzola settings. Use the Aurzola technical specification and candidate help; qualify deployment and proxy behaviour separately.**
+
 When Bitcoin Core automatically opens outgoing P2P connections, it chooses
 a peer (address and port) from its list of potential peers. This list is
 populated with unchecked data gossiped over the P2P network by other peers.

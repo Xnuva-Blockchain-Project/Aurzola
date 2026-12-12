@@ -8,9 +8,9 @@
 #include <headerssync.h>
 #include <net_processing.h>
 #include <pow.h>
-#include <tao/consensus/pow_algorithm.h>
-#include <tao/consensus/pow_seed_tracker.h>
-#include <tao/crypto/randomx.h>
+#include <consensus/pow/pow_algorithm.h>
+#include <consensus/pow/pow_seed_tracker.h>
+#include <crypto/pow/randomx.h>
 #include <test/util/common.h>
 #include <test/util/setup_common.h>
 #include <validation.h>
@@ -172,14 +172,14 @@ std::vector<CBlockHeader> HeadersGeneratorSetup::GenerateHeaders(
 
     if (prev_hash != genesis.GetHash()) {
         throw std::runtime_error(
-            "Denzuve header fixture requires genesis anchor");
+            "Aurzola header fixture requires genesis anchor");
     }
 
-    taox::consensus::RandomXSeedTracker tracker;
+    xnuva::consensus_pow::RandomXSeedTracker tracker;
     tracker.SetVerifiedAnchor(0, prev_hash);
 
     std::optional<uint256> active_seed;
-    std::unique_ptr<tao::experimental::RandomXLightHasher> hasher;
+    std::unique_ptr<xnuva::pow::RandomXLightHasher> hasher;
 
     std::vector<CBlockHeader> headers(count);
 
@@ -189,7 +189,7 @@ std::vector<CBlockHeader> HeadersGeneratorSetup::GenerateHeaders(
     uint64_t total_attempts{0};
     size_t seed_initialisations{0};
 
-    std::osyncstream(std::cout) << "DENZUVE_HEADERS_BEGIN"
+    std::osyncstream(std::cout) << "AURZOLA_HEADERS_BEGIN"
               << " count=" << count
               << " merkle=" << merkle_root.GetHex()
               << std::endl;
@@ -206,15 +206,15 @@ std::vector<CBlockHeader> HeadersGeneratorSetup::GenerateHeaders(
 
         if (!context) {
             throw std::runtime_error(
-                "Denzuve header fixture lacks contextual PoW");
+                "Aurzola header fixture lacks contextual PoW");
         }
 
         if (context->algorithm ==
-            taox::consensus::PoWAlgorithm::RandomX) {
+            xnuva::consensus_pow::PoWAlgorithm::RandomX) {
 
             if (!context->seed) {
                 throw std::runtime_error(
-                    "Denzuve header fixture lacks RandomX seed");
+                    "Aurzola header fixture lacks RandomX seed");
             }
 
             if (!hasher || active_seed != context->seed) {
@@ -228,7 +228,7 @@ std::vector<CBlockHeader> HeadersGeneratorSetup::GenerateHeaders(
 
                 hasher =
                     std::make_unique<
-                        tao::experimental::RandomXLightHasher>(
+                        xnuva::pow::RandomXLightHasher>(
                             std::as_bytes(seed_bytes));
 
                 active_seed = context->seed;
@@ -268,7 +268,7 @@ std::vector<CBlockHeader> HeadersGeneratorSetup::GenerateHeaders(
 
         if (!solved) {
             throw std::runtime_error(
-                "Denzuve header fixture nonce search exhausted");
+                "Aurzola header fixture nonce search exhausted");
         }
 
         prev_hash = next_header.GetHash();
@@ -278,7 +278,7 @@ std::vector<CBlockHeader> HeadersGeneratorSetup::GenerateHeaders(
                 prev_hash,
                 consensus)) {
             throw std::runtime_error(
-                "Denzuve header fixture seed advancement failed");
+                "Aurzola header fixture seed advancement failed");
         }
 
         ++generated;
@@ -289,7 +289,7 @@ std::vector<CBlockHeader> HeadersGeneratorSetup::GenerateHeaders(
                     std::chrono::steady_clock::now() -
                     generation_start).count()};
 
-            std::osyncstream(std::cout) << "DENZUVE_HEADERS_PROGRESS"
+            std::osyncstream(std::cout) << "AURZOLA_HEADERS_PROGRESS"
                       << " merkle=" << merkle_root.GetHex()
                       << " generated=" << generated
                       << " total=" << count
@@ -301,7 +301,7 @@ std::vector<CBlockHeader> HeadersGeneratorSetup::GenerateHeaders(
         }
     }
 
-    std::osyncstream(std::cout) << "DENZUVE_HEADERS_COMPLETE"
+    std::osyncstream(std::cout) << "AURZOLA_HEADERS_COMPLETE"
               << " merkle=" << merkle_root.GetHex()
               << " generated=" << generated
               << " attempts=" << total_attempts
@@ -329,7 +329,7 @@ BOOST_AUTO_TEST_CASE(sneaky_redownload)
     const auto& first_chain{FirstChain()};
     const auto& second_chain{SecondChain()};
 
-    std::cout << "DENZUVE_HEADERS_VALIDATION_BEGIN"
+    std::cout << "AURZOLA_HEADERS_VALIDATION_BEGIN"
               << std::endl;
 
     // Feed the first chain to HeadersSyncState, by delivering 1 header

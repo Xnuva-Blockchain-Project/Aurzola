@@ -498,15 +498,28 @@ void SendCoinsDialog::sendButtonClicked([[maybe_unused]] bool checked)
     }
 
     bool send_failure = false;
+    // Refusal must preserve the editable recipient draft and coin selection.
+    const auto fill_unsigned = [&](PartiallySignedTransaction& psbtx, bool& complete) {
+        try {
+            const auto err = model->wallet().fillPSBT(std::nullopt, /*sign=*/false, /*bip32derivs=*/true, /*n_signed=*/nullptr, psbtx, complete);
+            if (!err && !complete) return true;
+        } catch (const std::runtime_error& e) {
+            QMessageBox::critical(this, tr("Transaction preparation failed"), e.what());
+            return false;
+        }
+        QMessageBox::warning(this, tr("Transaction preparation failed"), tr("Wallet or transaction is not ready. Review the draft and retry."));
+        return false;
+    };
     if (retval == QMessageBox::Save) {
         // "Create Unsigned" clicked
         CMutableTransaction mtx = CMutableTransaction{*(m_current_transaction->getWtx())};
         PartiallySignedTransaction psbtx(mtx);
         bool complete = false;
         // Fill without signing
-        const auto err{model->wallet().fillPSBT(std::nullopt, /*sign=*/false, /*bip32derivs=*/true, /*n_signed=*/nullptr, psbtx, complete)};
-        assert(!complete);
-        assert(!err);
+        if (!fill_unsigned(psbtx, complete)) {
+            fNewRecipientAllowed = true;
+            return;
+        }
 
         // Copy PSBT to clipboard and offer to save
         presentPSBT(psbtx);
@@ -520,9 +533,10 @@ void SendCoinsDialog::sendButtonClicked([[maybe_unused]] bool checked)
             bool complete = false;
             // Always fill without signing first. This prevents an external signer
             // from being called prematurely and is not expensive.
-            const auto err{model->wallet().fillPSBT(std::nullopt, /*sign=*/false, /*bip32derivs=*/true, /*n_signed=*/nullptr, psbtx, complete)};
-            assert(!complete);
-            assert(!err);
+            if (!fill_unsigned(psbtx, complete)) {
+                fNewRecipientAllowed = true;
+                return;
+            }
             send_failure = !signWithExternalSigner(psbtx, mtx, complete);
             // Don't broadcast when user rejects it on the device or there's a failure:
             broadcast = complete && !send_failure;
@@ -543,7 +557,10 @@ void SendCoinsDialog::sendButtonClicked([[maybe_unused]] bool checked)
         // failed, or more signatures are needed.
         if (broadcast) {
             // now send the prepared transaction
-            model->sendCoins(*m_current_transaction);
+            if (!model->sendCoins(*m_current_transaction)) {
+                fNewRecipientAllowed = true;
+                return;
+            }
             Q_EMIT coinsSent(m_current_transaction->getWtx()->GetHash());
         }
     }

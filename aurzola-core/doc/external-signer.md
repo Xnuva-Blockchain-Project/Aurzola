@@ -1,3 +1,5 @@
+> **Upstream Bitcoin Core wallet/validation reference, not an independently qualified Aurzola feature or workflow. Verify candidate address types, snapshot commitments, signing methods and supported networks before use; preserve legacy Europa wallet compatibility.**
+
 # Support for signing transactions outside of Bitcoin Core
 
 Bitcoin Core can be launched with `-signer=<cmd>` where `<cmd>` is an external tool which can sign transactions and perform other functions. For example, it can be used to communicate with a hardware wallet.

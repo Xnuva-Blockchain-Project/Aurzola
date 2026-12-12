@@ -1,3 +1,5 @@
+> **Upstream Bitcoin Core networking reference. Foreign ports, peer lists, network identities, commands and defaults are not Aurzola settings. Use the Aurzola technical specification and candidate help; qualify deployment and proxy behaviour separately.**
+
 # CJDNS support in Bitcoin Core
 
 It is possible to run Bitcoin Core over CJDNS, an encrypted IPv6 network that

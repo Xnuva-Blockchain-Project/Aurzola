@@ -16,6 +16,9 @@
 #include <qt/transactiontablemodel.h>
 #include <qt/walletmodel.h>
 
+#include <interfaces/node.h>
+#include <univalue.h>
+
 #include <QAbstractItemDelegate>
 #include <QApplication>
 #include <QDateTime>
@@ -129,6 +132,44 @@ private:
 
 #include <qt/overviewpage.moc>
 
+// Read-only status for the currently selected local node. No production-active
+// interpretation is supported by schema v1, even if a provider is present.
+static QString ShieldStatusText(const UniValue& status)
+{
+    const auto unknown = OverviewPage::tr("Quantum Shield: status unavailable. Protection is not verified.");
+    try {
+        if (!status.isObject() || status["schema_version"].getInt<int>() != 1 ||
+            status["status"].get_str() != "not_integrated" ||
+            status["activation_status"].get_str() != "not_configured") return unknown;
+        for (const auto* field : {"legacy_outputs_protected", "consensus_integrated",
+                                  "protected_receiving_enabled", "protected_spending_enabled"}) {
+            if (!status[field].isFalse()) return unknown;
+        }
+        for (const auto* field : {"candidate_native_paths_built", "candidate_wallet_built",
+                                  "candidate_modules_built", "provider_available",
+                                  "fixture_enforcement_enabled"}) {
+            if (!status[field].isBool()) return unknown;
+        }
+        const auto chain = status["chain"].get_str();
+        if (chain != "main" && chain != "test" && chain != "testnet4" &&
+            chain != "signet" && chain != "regtest") return unknown;
+        const auto height = status["blocks"].getInt<int>();
+        const auto tip = status["bestblockhash"].get_str();
+        if (height < -1 || tip.size() != 64 || tip.find_first_not_of("0123456789abcdef") != std::string::npos ||
+            ((height == -1) != (tip == std::string(64, '0')))) return unknown;
+        if (status["candidate_wallet_built"].isTrue() && !status["candidate_native_paths_built"].isTrue()) return unknown;
+        if (status["provider_available"].isTrue() && !status["candidate_modules_built"].isTrue()) return unknown;
+        if (status["fixture_enforcement_enabled"].isTrue()) {
+            if (chain != "regtest" || !status["candidate_native_paths_built"].isTrue() ||
+                !status["candidate_modules_built"].isTrue()) return unknown;
+            return OverviewPage::tr("Quantum Shield: internal regtest fixture only. Production protection is inactive.");
+        }
+        return OverviewPage::tr("Quantum Shield: production protection inactive. Existing holdings are not automatically protected.");
+    } catch (...) {
+        return unknown;
+    }
+}
+
 OverviewPage::OverviewPage(const PlatformStyle *platformStyle, QWidget *parent) :
     QWidget(parent),
     ui(new Ui::OverviewPage),
@@ -136,6 +177,24 @@ OverviewPage::OverviewPage(const PlatformStyle *platformStyle, QWidget *parent) 
     txdelegate(new TxViewDelegate(platformStyle, this))
 {
     ui->setupUi(this);
+    ui->labelQuantumShieldStatus->setTextFormat(Qt::PlainText);
+    ui->labelQuantumShieldStatus->setText(ShieldStatusText(UniValue{}));
+    // An explicit user-requested query avoids blocking the GUI on periodic
+    // RPC polling or competing with initial block download.
+    auto* shield_refresh = new QPushButton(tr("Refresh Quantum Shield status"), this);
+    shield_refresh->setObjectName("refreshQuantumShieldStatus");
+    ui->topLayout->insertWidget(2, shield_refresh);
+    connect(shield_refresh, &QPushButton::clicked, this, [this] {
+        ui->labelQuantumShieldStatus->setText(ShieldStatusText(UniValue{}));
+        if (!clientModel) return;
+        try {
+            const auto status = clientModel->node().executeRpc("getquantumshieldinfo", UniValue(UniValue::VARR), "");
+            ui->labelQuantumShieldStatus->setText(ShieldStatusText(status));
+        } catch (...) {
+            // Missing RPC, warmup or transport error must never preserve a
+            // previously displayed status or imply that funds are protected.
+        }
+    });
 
     // use a SingleColorIcon for the "out of sync warning" icon
     QIcon icon = m_platform_style->SingleColorIcon(QStringLiteral(":/icons/warning"));
@@ -202,6 +261,7 @@ void OverviewPage::setBalance(const interfaces::WalletBalances& balances)
 void OverviewPage::setClientModel(ClientModel *model)
 {
     this->clientModel = model;
+    ui->labelQuantumShieldStatus->setText(ShieldStatusText(UniValue{}));
     if (model) {
         // Show warning, for example if this is a prerelease version
         connect(model, &ClientModel::alertsChanged, this, &OverviewPage::updateAlerts);

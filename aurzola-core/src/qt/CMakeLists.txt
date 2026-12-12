@@ -75,21 +75,21 @@ if("-Wtrailing-whitespace=any" IN_LIST warn_flags)
 endif()
 unset(warn_flags)
 
-# The bitcoinqt sources have to include headers in
+# The xnuva_core_gui sources have to include headers in
 # order to parse them to collect translatable strings.
-add_library(bitcoinqt STATIC EXCLUDE_FROM_ALL
+add_library(xnuva_core_gui STATIC EXCLUDE_FROM_ALL
   bantablemodel.cpp
   bantablemodel.h
-  bitcoin.cpp
-  bitcoin.h
-  bitcoinaddressvalidator.cpp
-  bitcoinaddressvalidator.h
-  bitcoinamountfield.cpp
-  bitcoinamountfield.h
-  bitcoingui.cpp
-  bitcoingui.h
-  bitcoinunits.cpp
-  bitcoinunits.h
+  wallet_application.cpp
+  wallet_application.h
+  address_validator.cpp
+  address_validator.h
+  amount_field.cpp
+  amount_field.h
+  wallet_window.cpp
+  wallet_window.h
+  currency_units.cpp
+  currency_units.h
   clientmodel.cpp
   clientmodel.h
   csvmodelwriter.cpp
@@ -141,12 +141,17 @@ add_library(bitcoinqt STATIC EXCLUDE_FROM_ALL
   ${BITCOIN_QRC}
   ${BITCOIN_LOCALE_QRC}
 )
-target_compile_definitions(bitcoinqt
+add_library(xnuva::core_gui ALIAS xnuva_core_gui)
+add_library(bitcoinqt ALIAS xnuva_core_gui)
+if(XNUVA_LEGACY_ARCHIVE_NAMES)
+  set_target_properties(xnuva_core_gui PROPERTIES OUTPUT_NAME bitcoinqt)
+endif()
+target_compile_definitions(xnuva_core_gui
   PUBLIC
     QT_NO_KEYWORDS
     QT_USE_QSTRINGBUILDER
 )
-target_include_directories(bitcoinqt
+target_include_directories(xnuva_core_gui
   PUBLIC
     $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/src>
 )
@@ -154,12 +159,12 @@ set_property(SOURCE macnotificationhandler.mm
   # Ignore warnings "'NSUserNotificationCenter' is deprecated: first deprecated in macOS 11.0".
   APPEND PROPERTY COMPILE_OPTIONS -Wno-deprecated-declarations
 )
-target_link_libraries(bitcoinqt
+target_link_libraries(xnuva_core_gui
   PUBLIC
     Qt6::Widgets
   PRIVATE
     core_interface
-    bitcoin_cli
+    xnuva_core_cli
     leveldb
     Boost::headers
     $<TARGET_NAME_IF_EXISTS:QRencode::QRencode>
@@ -168,7 +173,7 @@ target_link_libraries(bitcoinqt
 )
 
 if(ENABLE_WALLET)
-  target_sources(bitcoinqt
+  target_sources(xnuva_core_gui
     PRIVATE
       addressbookpage.cpp
       addressbookpage.h
@@ -231,26 +236,42 @@ if(ENABLE_WALLET)
       walletview.cpp
       walletview.h
   )
-  target_link_libraries(bitcoinqt
+  target_link_libraries(xnuva_core_gui
     PRIVATE
-      bitcoin_wallet
+      xnuva_core_wallet
       Qt6::Network
   )
 endif()
 
-if(AURZOLA_NATIVE_CPU_MINING AND ENABLE_WALLET)
-  target_sources(bitcoinqt PRIVATE cpuminingdialog.cpp cpuminingdialog.h)
-  target_compile_definitions(bitcoinqt PUBLIC AURZOLA_NATIVE_CPU_MINING=1)
+if(XNUVA_NATIVE_CPU_MINING AND ENABLE_WALLET)
+  include(FetchContent)
+  include(${PROJECT_SOURCE_DIR}/cmake/XnuvaModulePins.cmake)
+  FetchContent_Declare(xnuva_pow_wallet_gui
+    GIT_REPOSITORY https://github.com/Xnuva-Blockchain-Project/Xnuva-PoW-GUI-Module.git
+    GIT_TAG ${XNUVA_POW_GUI_REVISION}
+    GIT_SHALLOW FALSE
+    SOURCE_SUBDIR host-integration-only)
+  FetchContent_MakeAvailable(xnuva_pow_wallet_gui)
+  include("${xnuva_pow_wallet_gui_SOURCE_DIR}/cmake/XnuvaPowWalletGui.cmake")
+  xnuva_add_pow_wallet_gui(xnuva_core_gui)
+  # The shared module headers live outside this Qt source directory.
+  # The inherited moc -p prefix rewrites their generated includes to a
+  # nonexistent local header. Let AUTOMOC/moc resolve the real header paths.
+  # Scope the override to the mixed-source GUI target only.
+  set_property(TARGET xnuva_core_gui PROPERTY AUTOMOC_MOC_OPTIONS "")
+  target_sources(xnuva_core_gui PRIVATE cpuminingdialog.cpp cpuminingdialog.h)
+  # Preserve the existing native GUI compile guard until the host adapter is reconciled.
+  target_compile_definitions(xnuva_core_gui PUBLIC AURZOLA_NATIVE_CPU_MINING=1)
 endif()
 
 if(WITH_DBUS)
-  target_link_libraries(bitcoinqt PRIVATE Qt6::DBus)
+  target_link_libraries(xnuva_core_gui PRIVATE Qt6::DBus)
 endif()
 
 if(qt_lib_type STREQUAL "STATIC_LIBRARY")
   # We want to define static plugins to link ourselves, thus preventing
   # automatic linking against a "sane" set of default static plugins.
-  qt6_import_plugins(bitcoinqt
+  qt6_import_plugins(xnuva_core_gui
     EXCLUDE_BY_TYPE
       accessiblebridge
       platforms
@@ -288,15 +309,15 @@ if(XNUVA_SHARED_LOCALISATION)
   )
 
   xnuva_add_localisation(
-    bitcoinqt
+    xnuva_core_gui
     IDENTITY
-      "${PROJECT_SOURCE_DIR}/localisation/identity/aurzola.json"
+      "${XNUVA_IDENTITY_MANIFEST}"
     SOURCE_INVENTORY
       "${PROJECT_SOURCE_DIR}/localisation/source-inventory.ts"
   )
 
   target_compile_definitions(
-    bitcoinqt PRIVATE XNUVA_SHARED_LOCALISATION=1
+    xnuva_core_gui PRIVATE XNUVA_SHARED_LOCALISATION=1
   )
 
 else()
@@ -305,41 +326,41 @@ else()
 
 endif()
 
-add_executable(bitcoin-qt
+add_executable(xnuva_wallet_gui
   main.cpp
-  ../init/bitcoin-qt.cpp
+  ../init/gui_monolithic.cpp
 )
 
-add_windows_resources(bitcoin-qt res/bitcoin-qt-res.rc)
-add_windows_application_manifest(bitcoin-qt)
+add_windows_resources(xnuva_wallet_gui res/bitcoin-qt-res.rc)
+add_windows_application_manifest(xnuva_wallet_gui)
 
-target_link_libraries(bitcoin-qt
+target_link_libraries(xnuva_wallet_gui
   core_interface
-  bitcoinqt
-  bitcoin_node
+  xnuva_core_gui
+  xnuva_core_node
 )
 
-import_plugins(bitcoin-qt)
-install_binary_component(bitcoin-qt HAS_MANPAGE)
+import_plugins(xnuva_wallet_gui)
+install_binary_component(bitcoin-qt TARGET xnuva_wallet_gui HAS_MANPAGE)
 if(WIN32)
-  set_target_properties(bitcoin-qt PROPERTIES WIN32_EXECUTABLE TRUE)
+  set_target_properties(xnuva_wallet_gui PROPERTIES WIN32_EXECUTABLE TRUE)
 endif()
 
 if(ENABLE_IPC)
-  add_executable(bitcoin-gui
+  add_executable(xnuva_gui_ipc
     main.cpp
-    ../init/bitcoin-gui.cpp
+    ../init/gui_ipc.cpp
   )
-  target_link_libraries(bitcoin-gui
+  target_link_libraries(xnuva_gui_ipc
     core_interface
-    bitcoinqt
-    bitcoin_node
+    xnuva_core_gui
+    xnuva_core_node
     bitcoin_ipc
   )
-  import_plugins(bitcoin-gui)
-  install_binary_component(bitcoin-gui INTERNAL)
+  import_plugins(xnuva_gui_ipc)
+  install_binary_component(bitcoin-gui TARGET xnuva_gui_ipc INTERNAL)
   if(WIN32)
-    set_target_properties(bitcoin-gui PROPERTIES WIN32_EXECUTABLE TRUE)
+    set_target_properties(xnuva_gui_ipc PROPERTIES WIN32_EXECUTABLE TRUE)
   endif()
 endif()
 

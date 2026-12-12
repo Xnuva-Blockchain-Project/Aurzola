@@ -1,0 +1,142 @@
+name: Aurzola alpha package and native smoke
+on:
+  push:
+    branches: [development/auz-rel-02-corrections]
+    paths:
+      - '.github/workflows/aurzola-alpha-package.yml'
+      - 'programme/release/alpha/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: ubuntu-x86_64
+            runner: ubuntu-22.04
+            artifact: 16629889228
+            digest: 79db77a7dc1af9229fa08c66cb95c3241d48d77a61f15b23ad83d211ee554d44
+            evidence: 16629694606
+            evidence_digest: 591bbbc60d903aa2af26512ec1e05cdce749b54d6d6a26d7938555cd866471aa
+          - platform: windows-x86_64
+            runner: windows-2025
+            artifact: 16631084768
+            digest: ff91aacfea715430edbedc9c7f83ddfccbe40b28d7f4e0d5359d7c574469753c
+            evidence: 16631856015
+            evidence_digest: eb4d95e8789a89764196c9171e97d6d2ca68a8fc50ede8242402d4827d883bf9
+          - platform: macos-arm64
+            runner: macos-15
+            artifact: 16630717782
+            digest: 224261e7225b88ac7aa058873e4432353bb673ec3da814dac43b57ac2e25e4a0
+            evidence: 16630827533
+            evidence_digest: b8e01b774a5e7a7bf95984df567fe4b6fb9ae449f3a21591fc1e8d27f3c24c48
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PLATFORM: ${{ matrix.platform }}
+      ARTIFACT: ${{ matrix.artifact }}
+      DIGEST: ${{ matrix.digest }}
+      EVIDENCE_ARTIFACT: ${{ matrix.evidence }}
+      EVIDENCE_DIGEST: ${{ matrix.evidence_digest }}
+      BUILD_SOURCE: ccb29c935ed5
+      FULL_SOURCE: ccb29c935ed55e226eabcd4d660f862bebc84b15
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      HOMEBREW_NO_INSTALL_CLEANUP: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+          architecture: ${{ matrix.platform == 'macos-arm64' && 'arm64' || 'x64' }}
+      - name: Retrieve immutable build and evidence
+        run: |
+          set -euxo pipefail
+          mkdir -p input/build-evidence evidence output
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT/zip" > input/original.zip
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$EVIDENCE_ARTIFACT/zip" > input/build-evidence.zip
+          python - <<'PY'
+          import hashlib, os, zipfile
+          from pathlib import Path
+          for name, digest, dest in (("original.zip","DIGEST","input"),("build-evidence.zip","EVIDENCE_DIGEST","input/build-evidence")):
+              p=Path("input")/name
+              assert hashlib.sha256(p.read_bytes()).hexdigest()==os.environ[digest], name
+              with zipfile.ZipFile(p) as z:
+                  z.extractall(dest)
+          assert Path("input/build-evidence/source-sha.txt").read_text().strip()==os.environ["FULL_SOURCE"]
+          PY
+          tar -xzf "input/qualification-$PLATFORM.tar.gz" -C input
+          python - <<'PY'
+          import hashlib
+          from pathlib import Path
+          base=Path("input/qualification")
+          for line in (base/"SHA256SUMS").read_text().splitlines():
+              digest,name=line.split(maxsplit=1)
+              p=base/name.lstrip("*")
+              assert p.resolve().is_relative_to(base.resolve()) and hashlib.sha256(p.read_bytes()).hexdigest()==digest, name
+          PY
+          cp input/qualification/SHA256SUMS evidence/original-SHA256SUMS
+          cp input/build-evidence/source-sha.txt evidence/
+          git rev-parse HEAD > evidence/packaging-source-sha.txt
+      - name: Install Ubuntu runtime prerequisites
+        if: matrix.platform == 'ubuntu-x86_64'
+        run: |
+          set -euxo pipefail
+          sudo apt-get update
+          sudo apt-get install -y libevent-2.1-7 libevent-pthreads-2.1-7 libevent-extra-2.1-7 libsqlite3-0 libzmq5 libqrencode4 libqt6core6 libqt6gui6 libqt6widgets6 libqt6network6 libqt6dbus6 qt6-qpa-plugins xvfb xauth
+          for bin in input/qualification/aurzola*; do ldd "$bin" | tee -a evidence/ldd.txt; done
+          if grep -q 'not found' evidence/ldd.txt; then exit 1; fi
+      - name: Package existing macOS binaries
+        if: matrix.platform == 'macos-arm64'
+        run: |
+          set -euxo pipefail
+          test "$(uname -m)" = arm64
+          brew install --force-bottle llvm@21 qt@6 libevent sqlite zeromq qrencode
+          brew list --versions > evidence/packaging-packages.txt
+          python programme/release/alpha/package-macos.py input/qualification input/build-evidence/packages.txt input/Aurzola.app evidence
+          ditto -c -k --sequesterRsrc --keepParent input/Aurzola.app output/aurzola-macos-arm64-portable.zip
+          rm -rf input/Aurzola.app
+          ditto -x -k output/aurzola-macos-arm64-portable.zip input
+          codesign --verify --deep --strict input/Aurzola.app
+      - name: Native startup, shutdown, wallet utility and scheduled Shield checks
+        run: |
+          set -euxo pipefail
+          python programme/release/alpha/qualify-runtime.py prepare
+          if [[ "$PLATFORM" == ubuntu-x86_64 ]]; then
+            xvfb-run -a python programme/release/alpha/qualify-runtime.py run
+          else
+            python programme/release/alpha/qualify-runtime.py run
+          fi
+      - name: Collect final archives and SHA256
+        run: |
+          set -euxo pipefail
+          if [[ "$PLATFORM" != macos-arm64 ]]; then
+            cp "input/qualification-$PLATFORM.tar.gz" "output/aurzola-$PLATFORM.tar.gz"
+          fi
+          python - <<'PY'
+          import hashlib
+          from pathlib import Path
+          out=Path("output")
+          (out/"SHA256SUMS").write_text("".join(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n" for p in sorted(out.iterdir())))
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: alpha-package-${{ matrix.platform }}
+          path: output/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: alpha-runtime-evidence-${{ matrix.platform }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 14

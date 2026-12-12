@@ -1,3 +1,5 @@
+> **Upstream Bitcoin Core 31.1 release notes retained for provenance. These are not Aurzola release notes; no Aurzola package availability, platform support or security qualification is established by this document. See [current Aurzola status](../../README.md).**
+
 v31.1 Release Notes
 ===================
 

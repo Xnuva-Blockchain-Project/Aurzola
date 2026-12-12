@@ -1,6 +1,7 @@
 # Aurzola Core modernised application source
 
-Development source for Aurzola Transition Release 2.
+Development source for Aurzola Profundus (Transition Release 3).
+See the [technical specification](../programme/docs/AURZOLA-TECHNICAL-SPECIFICATION.md).
 
 Active source path: `aurzola-core/` within the repository.
 
@@ -41,8 +42,9 @@ Preserved Aurzola functional foundation:
 - Original monetary schedule and issuance ceiling.
 - Independently qualified legacy recovery mechanism.
 
-RandomX is enabled for isolated development qualification,
-not mainnet activation.
+The development source configures RandomX at mainnet height 19000,
+following recovery at 18000. Live deployment and activation remain gated.
+Mainnet template creation is subject to canonical-chain interlocks.
 
 ## Shared components
 
@@ -72,3 +74,15 @@ See the repository-level README for release gates.
 
 Upstream copyright notices and applicable licences
 must be preserved.
+
+## Operator-facing identity
+
+The inherited Bitcoin configuration example, service templates, completion
+scripts and generated manuals are donor material, not approved Aurzola
+installation instructions. Use the reviewed experimental examples under
+`contrib/aurzola/` only for their stated scope. Mainnet P2P is 11342 and RPC
+is 11341; keep RPC local unless a separately reviewed deployment requires
+otherwise. The canonical manual installation gate must not fall back to
+Bitcoin manuals. Generate and qualify Aurzola manuals and configuration
+examples from the eventual consolidated candidate. Internal Bitcoin build
+names and Qt translation contexts are not themselves public branding defects.

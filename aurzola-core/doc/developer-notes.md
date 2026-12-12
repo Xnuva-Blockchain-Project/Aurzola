@@ -1,3 +1,5 @@
+> **Inherited Bitcoin Core engineering reference.** The design and test guidance below is retained for provenance. Use Aurzola's current source root, build options, target names, test inventory and isolated data directories; upstream results, example network parameters and feature assumptions do not establish Aurzola qualification.
+
 # Developer Notes
 
 ## Coding Style (General)

@@ -1,3 +1,5 @@
+> **Historical root-source documentation. This describes the inherited TaoCoin source, not the active Aurzola application. Do not follow its build or installation instructions. See [current documentation](../aurzola-core/doc/README.md). The original text below is retained.**
+
 TaoCoin 0.8.x BETA
 ====================
 

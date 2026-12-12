@@ -1,3 +1,5 @@
+> **Historical initial qualification plan, not the current execution order. See the Profundus register, AUZ-R01G checkpoint and AUZ-R01H documentation register for the current scope and outstanding gates.**
+
 # Aurzola Transition Release 1 — initial qualification plan
 
 28 November 2026 — production release target; all checkpoints OPEN. No software qualification claimed. Experimental builds are intermediate checkpoints.

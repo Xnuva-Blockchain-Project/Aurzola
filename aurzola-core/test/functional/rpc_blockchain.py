@@ -90,6 +90,21 @@ class BlockchainTest(BitcoinTestFramework):
         )
 
         self._test_getblockchaininfo()
+        self.log.info("Verify Quantum Shield development build status")
+        qs_info = self.nodes[0].getquantumshieldinfo()
+        modules_built = qs_info.pop("candidate_modules_built")
+        provider_available = qs_info.pop("provider_available")
+        assert_equal(type(modules_built), bool)
+        assert_equal(type(provider_available), bool)
+        if not modules_built:
+            assert_equal(provider_available, False)
+        assert_equal(qs_info, {
+            "status": "not_integrated",
+            "consensus_integrated": False,
+            "protected_receiving_enabled": False,
+            "protected_spending_enabled": False,
+            "notice": "Quantum Shield is not active in this build. Existing wallet outputs are not made quantum-resistant by this software.",
+        })
         self._test_getchaintxstats()
         self._test_gettxoutsetinfo()
         self._test_gettxout()

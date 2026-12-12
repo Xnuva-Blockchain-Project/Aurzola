@@ -1,0 +1,23 @@
+name: Profundus staged export qualification
+on:
+  push:
+    branches: [development/profundus-f3-consolidation]
+    paths:
+      - 'programme/qualification/profundus-identity/qualify_staged_exports.py'
+      - '.github/workflows/profundus-exports.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  staged-exports:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify staged packages and downstream imports
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake g++ libboost-dev
+          python3 -B programme/qualification/profundus-identity/qualify_staged_exports.py

@@ -1,3 +1,5 @@
+> **Inherited Bitcoin Core reference. Its commands, network parameters, release-signing identities and feature claims are not Aurzola specifications. Use current Aurzola documentation and verify the exact candidate before applying these instructions.**
+
 # Multiprocess Bitcoin
 
 _This document describes usage of the multiprocess feature. For design information, see the [design/multiprocess.md](design/multiprocess.md) file._

@@ -31,8 +31,8 @@
 #include <policy/fees/block_policy_estimator.h>
 #include <pow.h>
 #include <chain.h>
-#include <tao/consensus/pow_algorithm.h>
-#include <tao/crypto/randomx.h>
+#include <consensus/pow/pow_algorithm.h>
+#include <crypto/pow/randomx.h>
 
 #include <iostream>
 #include <limits>
@@ -252,10 +252,10 @@ namespace {
 // This class is compiled as part of the test framework.
 // The reference was reproduced in two isolated native
 // executions during Aurzola Foundation Batch E.
-class DenzuveSnapshotTestParams final : public CChainParams
+class AurzolaSnapshotTestParams final : public CChainParams
 {
 public:
-    explicit DenzuveSnapshotTestParams(
+    explicit AurzolaSnapshotTestParams(
         const CChainParams& native)
         : CChainParams(native)
     {
@@ -279,11 +279,11 @@ public:
 ChainTestingSetup::ChainTestingSetup(const ChainType chainType, TestOpts opts)
     : BasicTestingSetup(chainType, opts)
 {
-    if (opts.denzuve_snapshot_reference) {
+    if (opts.aurzola_snapshot_reference) {
         Assert(chainType == ChainType::REGTEST);
 
         m_test_chainparams =
-            std::make_unique<DenzuveSnapshotTestParams>(
+            std::make_unique<AurzolaSnapshotTestParams>(
                 Params());
     }
 
@@ -328,7 +328,13 @@ ChainTestingSetup::ChainTestingSetup(const ChainType chainType, TestOpts opts)
             // Use no worker threads while fuzzing to avoid non-determinism
             .worker_threads_num = EnableFuzzDeterminism() ? 0 : 2,
         };
-        if (opts.denzuve_ibd_work_fixture) {
+        if (opts.profundus_regtest_enforcement) {
+            Assert(params->GetChainType() == ChainType::REGTEST);
+            Assert(opts.coins_db_in_memory && opts.block_tree_db_in_memory);
+            Assert(!m_has_custom_datadir);
+            chainman_opts.profundus_regtest_enforcement = true;
+        }
+        if (opts.aurzola_ibd_work_fixture) {
             chainman_opts.minimum_chain_work =
                 arith_uint256{100};
         }
@@ -521,7 +527,7 @@ CBlock TestChain100Setup::CreateBlock(
 
     // Test mining follows the candidate's contextual consensus rules.
     const auto& consensus = m_node.chainman->GetConsensus();
-    taox::consensus::PoWAlgorithm algorithm;
+    xnuva::consensus_pow::PoWAlgorithm algorithm;
     std::optional<uint256> seed;
 
     {
@@ -534,14 +540,14 @@ CBlock TestChain100Setup::CreateBlock(
         const int height = parent->nHeight + 1;
 
         const auto selected =
-            taox::consensus::SelectPoWAlgorithm(height, consensus);
+            xnuva::consensus_pow::SelectPoWAlgorithm(height, consensus);
 
         Assert(selected.has_value());
         algorithm = *selected;
 
-        if (algorithm == taox::consensus::PoWAlgorithm::RandomX) {
+        if (algorithm == xnuva::consensus_pow::PoWAlgorithm::RandomX) {
             const auto seed_height =
-                taox::consensus::RandomXSeedHeight(height, consensus);
+                xnuva::consensus_pow::RandomXSeedHeight(height, consensus);
 
             Assert(seed_height.has_value());
             Assert(*seed_height <= parent->nHeight);
@@ -561,7 +567,7 @@ CBlock TestChain100Setup::CreateBlock(
     // Reset on Scrypt blocks and rebuild on every seed transition.
     static thread_local std::optional<uint256> cached_seed;
     static thread_local
-        std::unique_ptr<tao::experimental::RandomXLightHasher>
+        std::unique_ptr<xnuva::pow::RandomXLightHasher>
             cached_hasher;
 
     if (!seed) {
@@ -576,7 +582,7 @@ CBlock TestChain100Setup::CreateBlock(
         cached_seed.reset();
 
         cached_hasher =
-            std::make_unique<tao::experimental::RandomXLightHasher>(
+            std::make_unique<xnuva::pow::RandomXLightHasher>(
                 std::as_bytes(seed_bytes));
 
         cached_seed = seed;
@@ -607,7 +613,7 @@ CBlock TestChain100Setup::CreateBlock(
 
     if (!solved) {
         throw std::runtime_error(
-            "Denzuve test mining exhausted nonce attempts");
+            "Aurzola test mining exhausted nonce attempts");
     }
 
     return block;

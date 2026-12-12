@@ -1,3 +1,5 @@
+> **Upstream translation guidance retained for reference. Aurzola uses its own identity manifest and reviewed source-key mappings; existing Qt contexts may be retained for compatibility. Follow the current localisation module contract.**
+
 # Translation Strings Policy
 
 This document provides guidelines for internationalization of the Bitcoin Core software.

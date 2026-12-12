@@ -923,7 +923,7 @@ BOOST_AUTO_TEST_CASE(test_FormatParagraph)
     BOOST_CHECK_EQUAL(FormatParagraph("Testing that normal newlines do not get indented.\nLike here.", 79), "Testing that normal newlines do not get indented.\nLike here.");
 }
 
-BOOST_AUTO_TEST_CASE(test_DenzuvePublicVersion)
+BOOST_AUTO_TEST_CASE(test_AurzolaPublicVersion)
 {
     const std::string version = FormatFullVersion();
     const std::string prefix = "v" AURZOLA_RELEASE_VERSION "+";
@@ -1602,7 +1602,7 @@ BOOST_AUTO_TEST_CASE(message_verify)
         MessageVerificationResult::ERR_NOT_SIGNED);
 }
 
-BOOST_AUTO_TEST_CASE(denzuve_historical_message_domain)
+BOOST_AUTO_TEST_CASE(aurzola_historical_message_domain)
 {
     BOOST_CHECK_EQUAL(
         MESSAGE_MAGIC,

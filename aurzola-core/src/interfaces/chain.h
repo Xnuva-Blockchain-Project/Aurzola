@@ -287,6 +287,10 @@ public:
     //! Check if the node is ready to broadcast transactions.
     virtual bool isReadyToBroadcast() = 0;
 
+    //! Reserved native Shield funding requires an active, synchronized chain.
+    //! Unknown or detached chain implementations must fail closed.
+    virtual bool canFundQuantumShield() { return false; }
+
     //! Check if in IBD.
     virtual bool isInitialBlockDownload() = 0;
 

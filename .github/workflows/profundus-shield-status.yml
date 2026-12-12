@@ -1,0 +1,23 @@
+name: Profundus Quantum Shield status consumer
+on:
+  push:
+    branches: [development/profundus-f3-consolidation]
+    paths:
+      - 'programme/qualification/profundus-batch/quantumshield_status.py'
+      - '.github/workflows/profundus-shield-status.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  status-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Qualify read-only status consumer
+        run: |
+          python3 -B programme/qualification/profundus-batch/quantumshield_status.py --self-test
+          printf '%s' '{"error":"unavailable"}' | python3 -B programme/qualification/profundus-batch/quantumshield_status.py | python3 -c 'import json,sys; assert json.load(sys.stdin)=={"state":"unknown","production_protection_verified":False}'
+          echo 'Offline consumer contract only; no GUI wiring, live RPC, custody or production activation qualification.'

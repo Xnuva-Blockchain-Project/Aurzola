@@ -46,6 +46,16 @@ int main()
         assert(adjusted_total <= MAX_LIFETIME_ISSUANCE);
     }
 
+    // Index accounting must include the advance as well as the adjusted
+    // miner subsidy; the recovery output total is not the miner's reward.
+    assert(BlockSubsidy(18000, HALVING_INTERVAL, RECOVERY_HEIGHT) +
+           RecoveryAdvance(18000, RECOVERY_HEIGHT) == 4931974317708LL);
+    assert(RecoveryAdvance(17999, RECOVERY_HEIGHT) == 0);
+    assert(RecoveryAdvance(18001, RECOVERY_HEIGHT) == 0);
+    assert(RecoveryAdvance(19000, RECOVERY_HEIGHT) == 0);
+    assert(RecoveryDeduction(18000, RECOVERY_HEIGHT, HALVING_INTERVAL) == 25682292LL);
+    assert(RecoveryDeduction(209999, RECOVERY_HEIGHT, HALVING_INTERVAL) == 25682291LL);
+    assert(RecoveryDeduction(210000, RECOVERY_HEIGHT, HALVING_INTERVAL) == 0);
     assert(activation_count == 1);
     assert(deductions == RECOVERY_TOTAL);
     assert(advances == RECOVERY_TOTAL);

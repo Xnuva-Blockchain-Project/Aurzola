@@ -11,7 +11,7 @@
 #include <net.h>
 #include <primitives/block.h>
 #include <uint256.h>
-#include <tao/consensus/pow_seed_tracker.h>
+#include <consensus/pow/pow_seed_tracker.h>
 #include <util/bitdeque.h>
 #include <util/hasher.h>
 
@@ -235,16 +235,16 @@ private:
     // Experimental RandomX presync seed context.
     // Owned by this session and cleared on finalisation.
     // Original authenticated context, retained across phases.
-    taox::consensus::RandomXSeedTracker
-        m_taox_anchor_seed_tracker;
+    xnuva::consensus_pow::RandomXSeedTracker
+        m_randomx_anchor_seed_tracker;
 
     // First-phase verification context.
-    taox::consensus::RandomXSeedTracker m_taox_seed_tracker;
+    xnuva::consensus_pow::RandomXSeedTracker m_randomx_seed_tracker;
 
     // Independent second-phase verification context.
-    taox::consensus::RandomXSeedTracker
-        m_taox_redownload_seed_tracker;
-    bool m_taox_seed_context_ready{false};
+    xnuva::consensus_pow::RandomXSeedTracker
+        m_randomx_redownload_seed_tracker;
+    bool m_randomx_seed_context_ready{false};
 
     /** NodeId of the peer (used for log messages) **/
     const NodeId m_id;

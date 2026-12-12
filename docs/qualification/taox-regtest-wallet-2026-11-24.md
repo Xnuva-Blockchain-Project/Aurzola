@@ -1,3 +1,5 @@
+> **Historical donor qualification — TaoX only. These test results and monetary amounts are not Aurzola qualification evidence and must not be counted toward Aurzola release gates.**
+
 # TaoX — Experimental Wallet Qualification
 
 Date: 24 November 2026

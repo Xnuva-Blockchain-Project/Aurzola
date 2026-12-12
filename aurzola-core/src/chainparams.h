@@ -1,4 +1,4 @@
-// TAO Revival Bitcoin Core 31.1 migration draft.
+// Aurzola Profundus development source.
 // UNTESTED / DO NOT RELEASE.
 #ifndef BITCOIN_CHAINPARAMS_H
 #define BITCOIN_CHAINPARAMS_H

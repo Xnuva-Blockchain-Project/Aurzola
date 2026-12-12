@@ -26,7 +26,11 @@ get_directory_property(precious_variables CACHE_VARIABLES)
 #=============================
 # Project / Package metadata
 #=============================
-set(CLIENT_NAME "Aurzola Core")
+set(XNUVA_IDENTITY_MANIFEST "${CMAKE_CURRENT_SOURCE_DIR}/localisation/identity/aurzola.json")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${XNUVA_IDENTITY_MANIFEST}")
+include(cmake/XnuvaIdentity.cmake)
+xnuva_read_identity("${XNUVA_IDENTITY_MANIFEST}")
+set(CLIENT_NAME "${XNUVA_ID_application_name}")
 set(CLIENT_VERSION_MAJOR 31)
 set(CLIENT_VERSION_MINOR 1)
 set(CLIENT_VERSION_BUILD 0)
@@ -36,7 +40,7 @@ set(CLIENT_VERSION_IS_RELEASE "false")
 # Independent Aurzola public release identity.
 # CLIENT_VERSION_* retains the inherited compatibility
 # numbering until a separately qualified migration.
-set(AURZOLA_RELEASE_VERSION "1.0.0-transition2-dev")
+set(AURZOLA_RELEASE_VERSION "1.0.0-transition3-dev")
 set(COPYRIGHT_YEAR "2026")
 
 # During the enabling of the CXX and CXXOBJ languages, we modify
@@ -109,6 +113,7 @@ option(BUILD_DAEMON "Build aurzolad executable." ON)
 option(BUILD_GUI "Build aurzola-qt executable." OFF)
 option(BUILD_CLI "Build aurzola-cli executable." ON)
 
+option(XNUVA_LEGACY_ARCHIVE_NAMES "Use historical private static library filenames for external tooling." OFF)
 option(BUILD_TESTS "Build test_bitcoin and other unit test executables." ON)
 option(BUILD_TX "Build aurzola-tx executable." ${BUILD_TESTS})
 option(BUILD_UTIL "Build aurzola-util executable." ${BUILD_TESTS})
@@ -117,6 +122,7 @@ option(BUILD_UTIL_CHAINSTATE "Build experimental aurzola-chainstate executable."
 option(BUILD_KERNEL_LIB "Build experimental bitcoinkernel library." ${BUILD_UTIL_CHAINSTATE})
 cmake_dependent_option(BUILD_KERNEL_TEST "Build tests for the experimental bitcoinkernel library." ON "BUILD_KERNEL_LIB" OFF)
 
+include(cmake/XnuvaBuildFeatures.cmake)
 option(ENABLE_WALLET "Enable wallet." ON)
 if(ENABLE_WALLET)
   if(VCPKG_TARGET_TRIPLET)
@@ -190,7 +196,8 @@ option(BUILD_BENCH "Build bench_bitcoin executable." OFF)
 option(BUILD_FUZZ_BINARY "Build fuzz binary." OFF)
 option(BUILD_FOR_FUZZING "Build for fuzzing. Enabling this will disable all other targets and override BUILD_FUZZ_BINARY." OFF)
 
-option(INSTALL_MAN "Install man pages." ON)
+option(INSTALL_MAN "Install explicitly prepared currency-specific man pages." OFF)
+set(XNUVA_MANPAGE_DIR "${PROJECT_SOURCE_DIR}/doc/man" CACHE PATH "Directory containing reviewed canonical man pages")
 
 set(APPEND_CPPFLAGS "" CACHE STRING "Preprocessor flags that are appended to the command line after all other flags added by the build system. This variable is intended for debugging and special builds.")
 set(APPEND_CFLAGS "" CACHE STRING "C compiler flags that are appended to the command line after all other flags added by the build system. This variable is intended for debugging and special builds.")
@@ -621,6 +628,8 @@ if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.29)
   set(CMAKE_SKIP_TEST_ALL_DEPENDENCY FALSE)
 endif()
 
+xnuva_aurzola_check_build_profile()
+
 add_subdirectory(test)
 add_subdirectory(doc)
 
@@ -629,7 +638,9 @@ add_subdirectory(src)
 # Linux desktop integration; do not register URI handlers until qualified.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND BUILD_GUI)
   include(GNUInstallDirs)
-  install(FILES share/applications/aurzola.desktop
+  configure_file(share/applications/xnuva-wallet.desktop.in
+    "${PROJECT_BINARY_DIR}/${XNUVA_ID_project_id}.desktop" @ONLY)
+  install(FILES "${PROJECT_BINARY_DIR}/${XNUVA_ID_project_id}.desktop"
     DESTINATION ${CMAKE_INSTALL_DATADIR}/applications COMPONENT bitcoin-qt)
   # Size-independent freedesktop fallback; verify icon display during packaging tests.
   install(FILES src/qt/res/icons/aurzola-app.png
@@ -672,6 +683,10 @@ message("  aurzola-chainstate (experimental) ... ${BUILD_UTIL_CHAINSTATE}")
 message("  libbitcoinkernel (experimental) ..... ${BUILD_KERNEL_LIB}")
 message("  kernel-test (experimental) .......... ${BUILD_KERNEL_TEST}")
 message("Optional features:")
+message("  RandomX support ..................... ${XNUVA_ENABLE_RANDOMX}")
+message("  Native CPU mining ................... ${XNUVA_NATIVE_CPU_MINING}")
+message("  Quantum Shield candidate ............ ${XNUVA_ENABLE_QUANTUMSHIELD}")
+message("  Build profile preflight ............. ${AURZOLA_BUILD_PREFLIGHT}")
 message("  wallet support ...................... ${ENABLE_WALLET}")
 message("  external signer ..................... ${ENABLE_EXTERNAL_SIGNER}")
 message("  ZeroMQ .............................. ${WITH_ZMQ}")

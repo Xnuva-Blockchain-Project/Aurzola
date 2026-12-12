@@ -48,6 +48,9 @@ struct ChainstateManagerOpts {
     int worker_threads_num{0};
     size_t script_execution_cache_bytes{DEFAULT_SCRIPT_EXECUTION_CACHE_BYTES};
     size_t signature_cache_bytes{DEFAULT_SIGNATURE_CACHE_BYTES};
+    // Internal disposable-regtest fixture only. No daemon argument, RPC,
+    // mainnet activation or production consensus policy is associated with it.
+    bool profundus_regtest_enforcement{false};
 };
 
 } // namespace kernel

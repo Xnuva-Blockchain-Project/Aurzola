@@ -1,3 +1,5 @@
+> **Inherited Bitcoin Core multisignature tutorial — not qualified for Aurzola. Signet is not enabled in this Aurzola development baseline. Do not use these foreign network or wallet instructions with real funds.**
+
 # 1. Multisig Tutorial
 
 Currently, it is possible to create a multisig wallet using Bitcoin Core only.

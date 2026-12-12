@@ -39,19 +39,19 @@ BOOST_FIXTURE_TEST_SUITE(validation_chainstatemanager_tests, TestingSetup)
 //!
 //! First create a legacy (IBD) chainstate, then create a snapshot chainstate.
 
-struct DenzuveSnapshotManagerSetup
+struct AurzolaSnapshotManagerSetup
     : public TestChainExtended100Setup
 {
-    DenzuveSnapshotManagerSetup()
+    AurzolaSnapshotManagerSetup()
         : TestChainExtended100Setup{
             TestOpts{
-                .denzuve_snapshot_reference = true,
+                .aurzola_snapshot_reference = true,
             }}
     {
     }
 };
 
-BOOST_FIXTURE_TEST_CASE(chainstatemanager, DenzuveSnapshotManagerSetup)
+BOOST_FIXTURE_TEST_CASE(chainstatemanager, AurzolaSnapshotManagerSetup)
 {
     ChainstateManager& manager = *m_node.chainman;
 
@@ -139,7 +139,7 @@ BOOST_FIXTURE_TEST_CASE(chainstatemanager, DenzuveSnapshotManagerSetup)
 }
 
 //! Test rebalancing the caches associated with each chainstate.
-BOOST_FIXTURE_TEST_CASE(chainstatemanager_rebalance_caches, DenzuveSnapshotManagerSetup)
+BOOST_FIXTURE_TEST_CASE(chainstatemanager_rebalance_caches, AurzolaSnapshotManagerSetup)
 {
     ChainstateManager& manager = *m_node.chainman;
 
@@ -211,19 +211,19 @@ BOOST_FIXTURE_TEST_CASE(chainstatemanager_rebalance_caches, DenzuveSnapshotManag
 }
 
 
-struct DenzuveIBDTestingSetup : public ChainTestingSetup
+struct AurzolaIBDTestingSetup : public ChainTestingSetup
 {
-    DenzuveIBDTestingSetup()
+    AurzolaIBDTestingSetup()
         : ChainTestingSetup{
             ChainType::REGTEST,
             TestOpts{
-                .denzuve_ibd_work_fixture = true,
+                .aurzola_ibd_work_fixture = true,
             }}
     {
     }
 };
 
-BOOST_FIXTURE_TEST_CASE(chainstatemanager_ibd_exit_after_loading_blocks, DenzuveIBDTestingSetup)
+BOOST_FIXTURE_TEST_CASE(chainstatemanager_ibd_exit_after_loading_blocks, AurzolaIBDTestingSetup)
 {
     CBlockIndex tip;
     ChainstateManager& chainman{*Assert(m_node.chainman)};
@@ -276,7 +276,7 @@ struct SnapshotTestSetup : TestChainExtended100Setup {
             TestOpts{
                 .coins_db_in_memory = false,
                 .block_tree_db_in_memory = false,
-                .denzuve_snapshot_reference = true,
+                .aurzola_snapshot_reference = true,
             }}
     {
     }
@@ -553,7 +553,7 @@ BOOST_FIXTURE_TEST_CASE(chainstatemanager_activate_snapshot, SnapshotTestSetup)
 //!   chainstate only contains fully validated blocks and the other chainstate contains all blocks,
 //!   except those marked assume-valid, because those entries don't HAVE_DATA.
 //!
-BOOST_FIXTURE_TEST_CASE(chainstatemanager_loadblockindex, DenzuveSnapshotManagerSetup)
+BOOST_FIXTURE_TEST_CASE(chainstatemanager_loadblockindex, AurzolaSnapshotManagerSetup)
 {
     ChainstateManager& chainman = *Assert(m_node.chainman);
     Chainstate& cs1 = chainman.ActiveChainstate();

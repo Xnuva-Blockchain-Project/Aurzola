@@ -1,3 +1,5 @@
+> **Historical Bitcoin functional-test vector provenance. The example chain, genesis time, difficulty and mining commands are not Aurzola test vectors or production instructions. Do not import or regenerate these data for Aurzola without independent chain-specific qualification.**
+
 # Various test vectors
 
 ## mainnet_alt.json

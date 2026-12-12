@@ -1,4 +1,4 @@
-// TAO Revival Bitcoin Core 31.1 migration draft.
+// Aurzola Profundus development source.
 // UNTESTED / DO NOT RELEASE.
 
 #include <chainparams.h>
@@ -23,7 +23,7 @@ std::unique_ptr<const CChainParams> CreateChainParams(const ArgsManager&, const 
     if (chain == ChainType::MAIN) return CChainParams::Main();
     if (chain == ChainType::REGTEST) return CChainParams::RegTest({});
     throw std::runtime_error(
-        "TAO Revival migration draft: only authoritative mainnet is enabled");
+        "Unsupported Aurzola network: only mainnet and isolated regtest are enabled");
 }
 
 void SelectParams(const ChainType chain)

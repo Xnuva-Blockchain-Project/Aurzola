@@ -188,7 +188,7 @@ BOOST_AUTO_TEST_CASE(signet_parse_tests)
 }
 
 //! Test retrieval of valid assumeutxo values.
-BOOST_AUTO_TEST_CASE(denzuve_unconfigured_assumeutxo)
+BOOST_AUTO_TEST_CASE(aurzola_unconfigured_assumeutxo)
 {
     // Transition Release 1 currently has no authorised
     // snapshot metadata on either supported network.
@@ -208,20 +208,20 @@ BOOST_AUTO_TEST_CASE(denzuve_unconfigured_assumeutxo)
 }
 
 
-struct DenzuveSnapshotLookupSetup : public ChainTestingSetup
+struct AurzolaSnapshotLookupSetup : public ChainTestingSetup
 {
-    DenzuveSnapshotLookupSetup()
+    AurzolaSnapshotLookupSetup()
         : ChainTestingSetup{
             ChainType::REGTEST,
             TestOpts{
-                .denzuve_snapshot_reference = true,
+                .aurzola_snapshot_reference = true,
             }}
     {
     }
 };
 
 // Positive native snapshot metadata lookup.
-BOOST_FIXTURE_TEST_CASE(test_assumeutxo, DenzuveSnapshotLookupSetup)
+BOOST_FIXTURE_TEST_CASE(test_assumeutxo, AurzolaSnapshotLookupSetup)
 {
     const auto* params =
         &Assert(m_node.chainman)->GetParams();

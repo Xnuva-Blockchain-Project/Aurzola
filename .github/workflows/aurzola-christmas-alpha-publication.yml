@@ -1,0 +1,121 @@
+name: Aurzola Christmas Alpha publication
+on:
+  push:
+    branches: [development/auz-rel-02-corrections]
+    paths:
+      - '.github/workflows/aurzola-christmas-alpha-publication.yml'
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: aurzola-christmas-alpha-v1
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: v1.0.0-alpha.1
+      SOURCE: ccb29c935ed55e226eabcd4d660f862bebc84b15
+      PACKAGE_SOURCE: 7b29e34637c3a49a34b9712188785b60dc62ae52
+      RUN_ID: '49009506507'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify immutable package run and all three native results
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-input release-assets
+          gh api "repos/$GH_REPO/actions/runs/$RUN_ID" > release-input/run.json
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          r=json.loads(Path("release-input/run.json").read_text())
+          assert r["head_sha"]==os.environ["PACKAGE_SOURCE"]
+          assert r["status"]=="completed" and r["conclusion"]=="success"
+          PY
+          while read -r id digest; do
+            gh api "repos/$GH_REPO/actions/artifacts/$id/zip" > "release-input/$id.zip"
+            printf '%s  %s\n' "$digest" "release-input/$id.zip" | sha256sum -c -
+          done <<'EOF'
+          16631772473 5f025b571bc20cc895638cb6512e5c3c9a40fc0016d27234ee19697e06065883
+          16632006154 fb082d0b1f70b020bdeb4c310a5ff4ba649cc90a235cdcdd995ef65288fa2413
+          16632405530 b37b823048f38e7ab654e58c225afcdea5862168aed94cca6645e3b06a7b57e8
+          16632295401 3ad024c04e1a93f2d5820a3ee4a535c3ae0112f4686f70ac63d22161569c1ed0
+          16632006156 d8f923b36f1040682266fea513773506ff45ece2581431367facdbe5df4fec83
+          16632490174 2141d657e26f8d176041b2a3e4f128ab5919cfeda07946b111839e5913648abc
+          EOF
+          python3 - <<'PY'
+          import hashlib, os, shutil, zipfile
+          from pathlib import Path
+          root=Path("release-input")
+          dest=Path("release-assets")
+          packages=(
+              (16631772473,16632295401,"aurzola-ubuntu-x86_64.tar.gz"),
+              (16632006154,16632006156,"aurzola-windows-x86_64.tar.gz"),
+              (16632405530,16632490174,"aurzola-macos-arm64-portable.zip"),
+          )
+          checksums=[]
+          for package_id,evidence_id,name in packages:
+              with zipfile.ZipFile(root/f"{evidence_id}.zip") as z:
+                  assert z.read("source-sha.txt").decode().strip()==os.environ["SOURCE"]
+                  assert z.read("packaging-source-sha.txt").decode().strip()==os.environ["PACKAGE_SOURCE"]
+                  assert z.read("result.txt").decode().startswith("PASS:"), name
+              with zipfile.ZipFile(root/f"{package_id}.zip") as z:
+                  assert set(z.namelist())=={name,"SHA256SUMS"}, name
+                  line=z.read("SHA256SUMS").decode().strip()
+                  expected,filename=line.split(maxsplit=1)
+                  assert filename==name and len(expected)==64
+                  with z.open(name) as inp,(dest/name).open("wb") as out:
+                      shutil.copyfileobj(inp,out)
+                  actual=hashlib.sha256((dest/name).read_bytes()).hexdigest()
+                  assert actual==expected,name
+                  checksums.append(f"{actual}  {name}\n")
+          (dest/"SHA256SUMS").write_text("".join(checksums))
+          PY
+          (cd release-assets; sha256sum -c SHA256SUMS)
+      - name: Stage complete draft and verify uploaded assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Never overwrite an existing tag or release.
+          set +e
+          git ls-remote --exit-code --tags origin "refs/tags/$TAG" > release-input/existing-tag.txt
+          status=$?
+          set -e
+          test "$status" -eq 2
+          gh release create "$TAG" release-assets/aurzola-ubuntu-x86_64.tar.gz release-assets/aurzola-windows-x86_64.tar.gz release-assets/aurzola-macos-arm64-portable.zip release-assets/SHA256SUMS \
+            --repo "$GH_REPO" --target "$SOURCE" --title "Aurzola Christmas Alpha" \
+            --notes-file programme/release/alpha/RELEASE-NOTES.md --draft --prerelease --latest=false
+          gh release view "$TAG" --repo "$GH_REPO" --json assets,isDraft,isPrerelease,tagName,targetCommitish > release-input/draft.json
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          r=json.loads(Path("release-input/draft.json").read_text())
+          assert r["isDraft"] and r["isPrerelease"]
+          assert r["tagName"]==os.environ["TAG"] and r["targetCommitish"]==os.environ["SOURCE"]
+          files={p.name:p.stat().st_size for p in Path("release-assets").iterdir()}
+          assert {x["name"]:x["size"] for x in r["assets"]}==files
+          PY
+          mkdir uploaded
+          gh release download "$TAG" --repo "$GH_REPO" --pattern '*' --dir uploaded
+          (cd uploaded; sha256sum -c SHA256SUMS)
+          cmp release-assets/SHA256SUMS uploaded/SHA256SUMS
+      - name: Publish all three platforms together as pre-release
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release edit "$TAG" --repo "$GH_REPO" --draft=false --prerelease --latest=false
+          gh release view "$TAG" --repo "$GH_REPO" --json url,isDraft,isPrerelease,assets,tagName > release-input/published.json
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          r=json.loads(Path("release-input/published.json").read_text())
+          assert not r["isDraft"] and r["isPrerelease"] and r["tagName"]==os.environ["TAG"]
+          assert {a["name"] for a in r["assets"]}=={p.name for p in Path("release-assets").iterdir()}
+          print(r["url"])
+          PY

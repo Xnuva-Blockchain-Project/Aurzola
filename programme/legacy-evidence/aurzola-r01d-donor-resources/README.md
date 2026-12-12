@@ -1,0 +1,1 @@
+Retired donor artwork and localisation evidence from Aurzola Profundus, preserved byte-for-byte at AUZ-R01D. These files are not active Aurzola resources. Original source checkpoint: f4e5da845c5f3bcd1d71a8c6afe24de65033d1b3. The Denzuve snapshot fixture is intentionally not moved in this batch.

@@ -56,6 +56,11 @@ public:
  */
 static const CRPCConvertParam vRPCConvertParams[] =
 {
+    { "getprotectedaddress", 0, "create" },
+    { "createprotectedpayment", 0, "outputs" },
+    { "createprotectedpayment", 2, "amount" },
+    { "createprotectedpayment", 3, "fee" },
+    { "signprotectedspend", 3, "max_fee" },
     { "setmocktime", 0, "timestamp" },
     { "mockscheduler", 0, "delta_time" },
     { "utxoupdatepsbt", 0, "psbt", ParamFormat::STRING },

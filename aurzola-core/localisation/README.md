@@ -2,7 +2,12 @@
 
 Status: experimental architecture foundation.
 
-Reference implementation: Denzuve Transition Release 1.
+Active reference implementation: Aurzola Profundus.
+
+The Aurzola source-key inventory contains 15 entries checked against existing
+Qt source paths and branded text, including the connection-status string in
+wallet_window.cpp (BitcoinGUI translation context). Donor migration evidence
+is preserved under programme/legacy-evidence/aurzola-r01d-donor-resources.
 
 ## Purpose
 

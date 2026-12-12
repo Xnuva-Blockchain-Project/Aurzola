@@ -5,6 +5,9 @@
 #include <bitcoin-build-config.h> // IWYU pragma: keep
 
 #include <qt/optionsdialog.h>
+#ifdef AURZOLA_NATIVE_CPU_MINING
+#include <powwalletgui.h>
+#endif
 #include <qt/forms/ui_optionsdialog.h>
 
 #include <qt/bitcoinunits.h>
@@ -91,6 +94,9 @@ OptionsDialog::OptionsDialog(QWidget* parent, bool enableWallet)
       ui(new Ui::OptionsDialog)
 {
     ui->setupUi(this);
+#ifdef AURZOLA_NATIVE_CPU_MINING
+    if(enableWallet)ui->tabWidget->addTab(xnuva::powgui::participationOptions(ui->tabWidget,m_enable_cpu_mining),tr("Participation"));
+#endif
 
     ui->verticalLayout->setStretchFactor(ui->tabWidget, 1);
 
@@ -381,6 +387,9 @@ void OptionsDialog::on_okButton_clicked()
     model->setData(model->index(OptionsModel::FontForMoney, 0), ui->moneyFont->itemData(ui->moneyFont->currentIndex()));
 
     mapper->submit();
+#ifdef AURZOLA_NATIVE_CPU_MINING
+    xnuva::powgui::saveParticipation(m_enable_cpu_mining);
+#endif
     accept();
     updateDefaultProxyNets();
 }

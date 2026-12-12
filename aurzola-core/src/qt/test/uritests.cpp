@@ -3,8 +3,12 @@
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
 #include <qt/test/uritests.h>
+#include <qt/currency_units.h>
+#include <QIODevice>
 
+#include <qt/address_validator.h>
 #include <qt/guiutil.h>
+#include <type_traits>
 #include <qt/walletmodel.h>
 
 #include <QUrl>
@@ -107,4 +111,54 @@ void URITests::uriTests()
     QVERIFY(rv.address == QString("175tWpb8K1S7NmH4Zx6rewF9WQrcZv245W"));
     QVERIFY(rv.amount == 10000000000LL);
     QVERIFY(rv.label == QString("%3F"));
+}
+
+void URITests::addressValidatorIdentity()
+{
+    static_assert(std::is_same_v<AddressEntryValidator, BitcoinAddressEntryValidator>);
+    static_assert(std::is_same_v<AddressCheckValidator, BitcoinAddressCheckValidator>);
+    AddressEntryValidator entry(nullptr);
+    AddressCheckValidator check(nullptr);
+    QCOMPARE(QString::fromLatin1(entry.metaObject()->className()), QStringLiteral("AddressEntryValidator"));
+    QCOMPARE(QString::fromLatin1(check.metaObject()->className()), QStringLiteral("AddressCheckValidator"));
+    int pos{0};
+    QString input;
+    QCOMPARE(entry.validate(input, pos), QValidator::Intermediate);
+    input = QStringLiteral(" 123 ");
+    QCOMPARE(entry.validate(input, pos), QValidator::Acceptable);
+    QCOMPARE(input, QStringLiteral("123"));
+    input = QStringLiteral("I");
+    QCOMPARE(entry.validate(input, pos), QValidator::Invalid);
+    QCOMPARE(check.validate(input, pos), QValidator::Invalid);
+}
+
+void URITests::denominationIdentity()
+{
+    using Unit = CurrencyUnit;
+    QCOMPARE(CurrencyUnits::longName(Unit::BTC), QString("AUZV"));
+    QCOMPARE(CurrencyUnits::longName(Unit::mBTC), QString("mAUZV"));
+    QCOMPARE(CurrencyUnits::shortName(Unit::uBTC), QString::fromUtf8("µAUZV"));
+    QCOMPARE(CurrencyUnits::longName(Unit::SAT), QString("Princeps"));
+    QCOMPARE(CurrencyUnits::description(Unit::BTC), QString("Aurzola"));
+    const auto units = CurrencyUnits::availableUnits();
+    QCOMPARE(units.size(), qsizetype(4));
+    const qint64 factors[] = {100000000, 100000, 100, 1};
+    const int decimals[] = {8, 5, 2, 0};
+    for (int i = 0; i < 4; ++i) {
+        QCOMPARE(CurrencyUnits::factor(units[i]), factors[i]);
+        QCOMPARE(CurrencyUnits::decimals(units[i]), decimals[i]);
+        QByteArray bytes;
+        {
+            QDataStream out(&bytes, QIODevice::WriteOnly);
+            out << units[i];
+            QCOMPARE(out.status(), QDataStream::Ok);
+        }
+        QCOMPARE(bytes.size(), qsizetype(1));
+        QCOMPARE(static_cast<unsigned char>(bytes.at(0)), static_cast<unsigned char>(i));
+        Unit restored = Unit::BTC;
+        QDataStream in(bytes);
+        in >> restored;
+        QCOMPARE(in.status(), QDataStream::Ok);
+        QCOMPARE(restored, units[i]);
+    }
 }

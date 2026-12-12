@@ -1,3 +1,5 @@
+> **Upstream Bitcoin Core build/dependency reference, not a qualified Aurzola build or installation recipe. Use the repository INSTALL and current Aurzola engineering register for the source root, feature flags, pinned dependencies and toolchain. Platform and package support must be independently qualified.**
+
 UNIX BUILD NOTES
 ====================
 Some notes on how to build Bitcoin Core in Unix.
