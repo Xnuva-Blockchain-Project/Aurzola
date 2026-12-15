@@ -1,5 +1,8 @@
 # Aurzola Core (AUZV) — Profundus
 
+> [!IMPORTANT]
+> **Current software:** Use the [Christmas Alpha v1.0.0-alpha.1](https://github.com/Xnuva-Blockchain-Project/Aurzola/releases/tag/v1.0.0-alpha.1) for downloads and the [main branch](https://github.com/Xnuva-Blockchain-Project/Aurzola/tree/main) for maintained source. Earlier release tags and superseded development branches are historical engineering checkpoints only, not supported versions for new installation or mining.
+
 **Christmas Alpha · v1.0.0-alpha.1 · Published 12 December 2026**
 
 Part of the [XNUVA Blockchain Project](https://github.com/Xnuva-Blockchain-Project).
