@@ -4,6 +4,7 @@
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
 #include <txdb.h>
+#include <txdb_batch_helpers.h>
 
 #include <coins.h>
 #include <dbwrapper.h>
@@ -115,7 +116,6 @@ std::vector<uint256> CCoinsViewDB::GetHeadBlocks() const {
 void CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock)
 {
     CDBBatch batch(*m_db);
-    size_t count = 0;
     const size_t dirty_count{cursor.GetDirtyCount()};
     assert(!hashBlock.IsNull());
 
@@ -140,21 +140,10 @@ void CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashB
     // transition from old_tip to hashBlock.
     // A vector is used for future extensibility, as we may want to support
     // interrupting after partial writes from multiple independent reorgs.
-    batch.Erase(DB_BEST_BLOCK);
-    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
+    xnuva::chainstate::BeginCoinTransition(batch, DB_BEST_BLOCK, DB_HEAD_BLOCKS, hashBlock, old_tip);
 
-    for (auto it{cursor.Begin()}; it != cursor.End();) {
-        if (it->second.IsDirty()) {
-            CoinEntry entry(&it->first);
-            if (it->second.coin.IsSpent()) {
-                batch.Erase(entry);
-            } else {
-                batch.Write(entry, it->second.coin);
-            }
-        }
-        count++;
-        it = cursor.NextAndMaybeErase(*it);
-        if (batch.ApproximateSize() > m_options.batch_write_bytes) {
+    const size_t count = xnuva::chainstate::StageCoinEntries<CoinEntry>(
+        cursor, batch, m_options.batch_write_bytes, [&] {
             LogDebug(BCLog::COINDB, "Writing partial batch of %.2f MiB\n", batch.ApproximateSize() * (1.0 / 1048576.0));
 
             m_db->WriteBatch(batch);
@@ -166,12 +155,10 @@ void CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashB
                     _Exit(0);
                 }
             }
-        }
-    }
+        });
 
     // In the last batch, mark the database as consistent with hashBlock again.
-    batch.Erase(DB_HEAD_BLOCKS);
-    batch.Write(DB_BEST_BLOCK, hashBlock);
+    xnuva::chainstate::FinishCoinTransition(batch, DB_BEST_BLOCK, DB_HEAD_BLOCKS, hashBlock);
 
     LogDebug(BCLog::COINDB, "Writing final batch of %.2f MiB\n", batch.ApproximateSize() * (1.0 / 1048576.0));
     m_db->WriteBatch(batch);
