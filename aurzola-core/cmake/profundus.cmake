@@ -21,7 +21,7 @@ if(ENABLE_WALLET)
   profundus_library(profundus_wallet_keys profundus-wallet-keys wallet_keys.cpp)
   target_link_libraries(profundus_wallet_keys PUBLIC profundus_validation)
   target_compile_definitions(xnuva_core_node PRIVATE AURZOLA_QUANTUMSHIELD_WALLET_CANDIDATE=1)
-  target_sources(xnuva_core_wallet PRIVATE wallet/profundus_records.cpp)
+  target_sources(xnuva_core_wallet PRIVATE wallet/profundus_records.cpp wallet/profundus_record_store.cpp)
   target_compile_definitions(xnuva_core_wallet PRIVATE XNUVA_NATIVE_PROTECTED_CUSTODY=1)
   # Candidate wallet records use concrete chainstate and cs_main symbols in core_node.
   # core_node includes wallet/init.cpp; model both static-archive dependencies,
