@@ -37,6 +37,7 @@
 #include <netbase.h>
 #include <netmessagemaker.h>
 #include <node/blockstorage.h>
+#include <node/miner.h>
 #include <node/connection_types.h>
 #include <node/protocol_version.h>
 #include <node/timeoffsets.h>
@@ -409,6 +410,15 @@ struct Peer {
 
     /** Time of the last getheaders message to this peer */
     NodeClock::time_point m_last_getheaders_timestamp GUARDED_BY(NetEventsInterface::g_msgproc_mutex){};
+
+    // Optional producer recovery challenge, one live nonce per connection.
+    uint256 m_recovery_nonce GUARDED_BY(NetEventsInterface::g_msgproc_mutex){};
+    uint256 m_recovery_target GUARDED_BY(NetEventsInterface::g_msgproc_mutex){};
+    int32_t m_recovery_height GUARDED_BY(NetEventsInterface::g_msgproc_mutex){-1};
+    uint64_t m_recovery_epoch GUARDED_BY(NetEventsInterface::g_msgproc_mutex){0};
+    std::chrono::steady_clock::time_point m_recovery_deadline GUARDED_BY(NetEventsInterface::g_msgproc_mutex){};
+    std::chrono::steady_clock::time_point m_recovery_next GUARDED_BY(NetEventsInterface::g_msgproc_mutex){};
+    std::chrono::steady_clock::time_point m_recovery_reply_after GUARDED_BY(NetEventsInterface::g_msgproc_mutex){};
 
     /** Protects m_headers_sync **/
     Mutex m_headers_sync_mutex;
@@ -1255,6 +1265,7 @@ void PeerManagerImpl::RemoveBlockRequest(const uint256& hash, std::optional<Node
 
         range.first = mapBlocksInFlight.erase(range.first);
     }
+    m_chainman.m_producer_recovery_blocks_pending=mapBlocksInFlight.size();
 }
 
 bool PeerManagerImpl::BlockRequested(NodeId nodeid, const CBlockIndex& block, std::list<QueuedBlock>::iterator** pit)
@@ -1287,6 +1298,7 @@ bool PeerManagerImpl::BlockRequested(NodeId nodeid, const CBlockIndex& block, st
         m_peers_downloading_from++;
     }
     auto itInFlight = mapBlocksInFlight.insert(std::make_pair(hash, std::make_pair(nodeid, it)));
+    m_chainman.m_producer_recovery_blocks_pending=mapBlocksInFlight.size();
     if (pit) {
         *pit = &itInFlight->second.second;
     }
@@ -1707,6 +1719,8 @@ void PeerManagerImpl::FinalizeNode(const CNode& node)
     NodeId nodeid = node.GetId();
     {
     LOCK(cs_main);
+    m_chainman.m_producer_recovery_observations.erase(nodeid);
+    m_chainman.m_producer_recovery_headers_pending.erase(nodeid);
     {
         // We remove the PeerRef from g_peer_map here, but we don't always
         // destruct the Peer. Sometimes another thread is still holding a
@@ -1735,6 +1749,7 @@ void PeerManagerImpl::FinalizeNode(const CNode& node)
             }
         }
     }
+    m_chainman.m_producer_recovery_blocks_pending=mapBlocksInFlight.size();
     {
         LOCK(m_tx_download_mutex);
         m_txdownloadman.DisconnectedPeer(nodeid);
@@ -3257,6 +3272,23 @@ void PeerManagerImpl::ProcessHeadersMessage(CNode& pfrom, Peer& peer,
                                             std::vector<CBlockHeader>&& headers,
                                             bool via_compact_block)
 {
+    // A presync session that has demonstrated sufficient work and entered
+    // REDOWNLOAD is competing work even before its headers enter the index.
+    struct PendingHeaderUpdate {
+        ChainstateManager& chain;
+        Peer& peer;
+        ~PendingHeaderUpdate() {
+            bool pending;
+            {
+                LOCK(peer.m_headers_sync_mutex);
+                pending=peer.m_headers_sync &&
+                    peer.m_headers_sync->GetState()==HeadersSyncState::State::REDOWNLOAD;
+            }
+            LOCK(cs_main);
+            if (pending) chain.m_producer_recovery_headers_pending.insert(peer.m_id);
+            else chain.m_producer_recovery_headers_pending.erase(peer.m_id);
+        }
+    } pending_update{m_chainman,peer};
     size_t nCount = headers.size();
 
     if (nCount == 0) {
@@ -3874,6 +3906,20 @@ void PeerManagerImpl::ProcessMessage(Peer& peer, CNode& pfrom, const std::string
                                      const std::atomic<bool>& interruptMsgProc)
 {
     AssertLockHeld(g_msgproc_mutex);
+
+    // Prevent local recovery admission while network work is being classified,
+    // including a matching negative response that revokes a lease.
+    struct ProducerRecoveryUpdate {
+        std::atomic_uint& count;
+        bool active;
+        ProducerRecoveryUpdate(std::atomic_uint& c,bool a):count(c),active(a) {
+            if (active) count.fetch_add(1);
+        }
+        ~ProducerRecoveryUpdate() { if (active) count.fetch_sub(1); }
+    } recovery_update{m_chainman.m_producer_recovery_updates,
+        msg_type==NetMsgType::HEADERS || msg_type==NetMsgType::BLOCK ||
+        msg_type==NetMsgType::CMPCTBLOCK || msg_type==NetMsgType::BLOCKTXN ||
+        msg_type==NetMsgType::AUZ_RECOVERY_RESPONSE};
 
     LogDebug(BCLog::NET, "received: %s (%u bytes) peer=%d\n", SanitizeString(msg_type), vRecv.size(), pfrom.GetId());
 
@@ -4684,6 +4730,77 @@ void PeerManagerImpl::ProcessMessage(Peer& peer, CNode& pfrom, const std::string
         CInv inv{MSG_WITNESS_BLOCK, req.blockhash};
         WITH_LOCK(peer.m_getdata_requests_mutex, peer.m_getdata_requests.push_back(inv));
         // The message processing loop will go around again (without pausing) and we'll respond then
+        return;
+    }
+
+    if (msg_type==NetMsgType::AUZ_RECOVERY_REQUEST) {
+        // Same fixed-size, rate-limited optional protocol as the hybrid Rocket.
+        const auto now=std::chrono::steady_clock::now();
+        if (m_chainparams.GetChainType()!=ChainType::MAIN || pfrom.fDisconnect ||
+            now<peer.m_recovery_reply_after || vRecv.size()!=100) return;
+        peer.m_recovery_reply_after=now+std::chrono::seconds{30};
+        uint256 nonce,genesis,parent;
+        int32_t height{-1};
+        vRecv >> nonce >> genesis >> parent >> height;
+        if (nonce.IsNull() || parent.IsNull() || height<=0 ||
+            genesis!=m_chainparams.GetConsensus().hashGenesisBlock) return;
+        std::optional<CBlockHeader> header;
+        {
+            LOCK(cs_main);
+            if (node::RecoveryParentMatches(m_chainman,parent,height) &&
+                m_chainman.m_producer_recovery_updates.load()==0 &&
+                m_chainman.m_producer_recovery_blocks_pending==0 &&
+                m_chainman.m_producer_recovery_headers_pending.empty())
+                header=m_chainman.ActiveTip()->GetBlockHeader();
+        }
+        if (header) MakeAndPushMessage(pfrom,NetMsgType::AUZ_RECOVERY_RESPONSE,
+            nonce,genesis,parent,height,uint8_t{1},*header);
+        else MakeAndPushMessage(pfrom,NetMsgType::AUZ_RECOVERY_RESPONSE,
+            nonce,genesis,parent,height,uint8_t{0});
+        return;
+    }
+
+    if (msg_type==NetMsgType::AUZ_RECOVERY_RESPONSE) {
+        if (m_chainparams.GetChainType()!=ChainType::MAIN ||
+            !pfrom.IsOutboundOrBlockRelayConn() || pfrom.fDisconnect ||
+            !CanServeBlocks(peer) || vRecv.size()<32) return;
+        uint256 nonce;
+        vRecv >> nonce;
+        if (nonce.IsNull() || nonce!=peer.m_recovery_nonce) return;
+        const auto target=peer.m_recovery_target;
+        const auto height_expected=peer.m_recovery_height;
+        const auto epoch=peer.m_recovery_epoch;
+        const auto deadline=peer.m_recovery_deadline;
+        peer.m_recovery_nonce.SetNull();
+        peer.m_recovery_target.SetNull();
+        peer.m_recovery_deadline={};
+        LOCK(cs_main);
+        if (std::chrono::steady_clock::now()>=deadline ||
+            epoch!=m_chainman.m_producer_recovery_epoch) return;
+        m_chainman.m_producer_recovery_observations.erase(pfrom.GetId());
+        if (vRecv.size()!=69 && vRecv.size()!=149) return;
+        uint256 genesis,parent;
+        int32_t height{-1};
+        uint8_t positive{0};
+        vRecv >> genesis >> parent >> height >> positive;
+        if (genesis!=m_chainparams.GetConsensus().hashGenesisBlock ||
+            parent!=target || height!=height_expected) return;
+        if (positive==0 && vRecv.empty()) {
+            // Positive exact-parent recovery never substitutes for normal sync.
+            if (const auto* tip=m_chainman.ActiveTip())
+                MaybeSendGetHeaders(pfrom,GetLocator(tip),peer);
+            return;
+        }
+        if (positive!=1 || vRecv.size()!=80) return;
+        CBlockHeader header;
+        vRecv >> header;
+        if (!vRecv.empty() || header.GetHash()!=parent || pfrom.fDisconnect ||
+            !pfrom.fSuccessfullyConnected ||
+            !node::RecoveryParentMatches(m_chainman,parent,height)) return;
+        m_chainman.m_producer_recovery_observations.insert_or_assign(pfrom.GetId(),
+            ChainstateManager::ProducerRecoveryObservation{genesis,parent,height,
+                pfrom.nKeyedNetGroup,epoch,std::chrono::steady_clock::now()+std::chrono::seconds{120},
+                pfrom.GetDisconnectState()});
         return;
     }
 
@@ -6087,6 +6204,34 @@ bool PeerManagerImpl::SendMessages(CNode& node)
             // outbound peer to have it).
             if (m_num_preferred_download_peers == 0 || mapBlocksInFlight.empty()) {
                 sync_blocks_and_headers_from_peer = true;
+            }
+        }
+
+        // Stale-parent recovery independently probes eligible automatic
+        // outbound groups. Never turn manual or inbound connections into votes.
+        const auto* recovery_tip=m_chainman.ActiveTip();
+        if (m_chainparams.GetChainType()==ChainType::MAIN &&
+            node.IsOutboundOrBlockRelayConn() && CanServeBlocks(peer) &&
+            !node.fDisconnect && recovery_tip && recovery_tip->nHeight>0 &&
+            (recovery_tip->GetBlockTime()<GetTime()-2*60*60 || m_chainman.IsInitialBlockDownload()) &&
+            node::RecoveryParentMatches(m_chainman,recovery_tip->GetBlockHash(),recovery_tip->nHeight)) {
+            const auto now=std::chrono::steady_clock::now();
+            if (now>=peer.m_recovery_next &&
+                (peer.m_recovery_nonce.IsNull() || now>=peer.m_recovery_deadline) &&
+                m_chainman.m_producer_recovery_blocks_pending==0 &&
+                m_chainman.m_producer_recovery_headers_pending.empty()) {
+                const auto nonce=GetRandHash();
+                if (!nonce.IsNull()) {
+                    peer.m_recovery_nonce=nonce;
+                    peer.m_recovery_target=recovery_tip->GetBlockHash();
+                    peer.m_recovery_height=recovery_tip->nHeight;
+                    peer.m_recovery_epoch=m_chainman.m_producer_recovery_epoch;
+                    peer.m_recovery_deadline=now+std::chrono::seconds{30};
+                    peer.m_recovery_next=now+std::chrono::seconds{30};
+                    MakeAndPushMessage(node,NetMsgType::AUZ_RECOVERY_REQUEST,nonce,
+                        m_chainparams.GetConsensus().hashGenesisBlock,peer.m_recovery_target,
+                        peer.m_recovery_height);
+                }
             }
         }
 

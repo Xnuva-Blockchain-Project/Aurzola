@@ -267,6 +267,7 @@ static void ShutdownNotify(const ArgsManager& args)
 
 void Interrupt(NodeContext& node)
 {
+    node.headless_mining_shutdown.store(true);
 #if HAVE_SYSTEM
     ShutdownNotify(*node.args);
 #endif
@@ -304,6 +305,11 @@ void Shutdown(NodeContext& node)
     StopREST();
     StopRPC();
     StopHTTPServer();
+    node.headless_mining_shutdown.store(true);
+    {
+        std::lock_guard lock(node.headless_mining_mutex);
+        node.headless_mining_session.reset();
+    }
     for (auto& client : node.chain_clients) {
         try {
             client->stop();
@@ -689,8 +695,8 @@ void SetupServerArgs(ArgsManager& argsman, bool can_listen_ipc)
     argsman.AddArg("-whitelistrelay", strprintf("Add 'relay' permission to whitelisted peers with default permissions. This will accept relayed transactions even when not relaying transactions (default: %d)", DEFAULT_WHITELISTRELAY), ArgsManager::ALLOW_ANY, OptionsCategory::NODE_RELAY);
 
 
-    argsman.AddArg("-recoverstalemainnettip", "Permit manual native recovery mining only on the independently verified stale parent (default: 0). Requires enablemainnetmining. Does not start mining or change consensus.", ArgsManager::ALLOW_ANY, OptionsCategory::BLOCK_CREATION);
-    argsman.AddArg("-enablemainnetmining", "Permit manual native CPU mining on mainnet (default: 0). Does not start mining or change consensus activation.", ArgsManager::ALLOW_ANY, OptionsCategory::BLOCK_CREATION);
+    argsman.AddArg("-recoverstalemainnettip", "Permit recovery mining on a fully validated, freshly corroborated stale parent (default: 0). Requires enablemainnetmining. Does not start mining or change consensus.", ArgsManager::ALLOW_ANY, OptionsCategory::BLOCK_CREATION);
+    argsman.AddArg("-enablemainnetmining", "Permit explicit native CPU or external-template mining on mainnet (default: 0). Does not start mining or change consensus activation.", ArgsManager::ALLOW_ANY, OptionsCategory::BLOCK_CREATION);
     argsman.AddArg("-blockmaxweight=<n>", strprintf("Set maximum BIP141 block weight (default: %d)", DEFAULT_BLOCK_MAX_WEIGHT), ArgsManager::ALLOW_ANY | ArgsManager::DEBUG_ONLY, OptionsCategory::BLOCK_CREATION);
     argsman.AddArg("-blockreservedweight=<n>", strprintf("Reserve space for the fixed-size block header plus the largest coinbase transaction the mining software may add to the block. Only affects mining RPC clients, not IPC clients. (default: %d).", DEFAULT_BLOCK_RESERVED_WEIGHT), ArgsManager::ALLOW_ANY, OptionsCategory::BLOCK_CREATION);
     argsman.AddArg("-blockmintxfee=<amt>", strprintf("Set lowest fee rate (in %s/kvB) for transactions to be included in block creation. (default: %s)", CURRENCY_UNIT, FormatMoney(DEFAULT_BLOCK_MIN_TX_FEE)), ArgsManager::ALLOW_ANY, OptionsCategory::BLOCK_CREATION);

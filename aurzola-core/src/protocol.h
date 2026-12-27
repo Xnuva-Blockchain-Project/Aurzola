@@ -264,6 +264,9 @@ inline constexpr const char* WTXIDRELAY{"wtxidrelay"};
  * txreconciliation, as described by BIP 330.
  */
 inline constexpr const char* SENDTXRCNCL{"sendtxrcncl"};
+// Optional read-only exact-parent recovery challenge; no consensus message.
+inline constexpr const char* AUZ_RECOVERY_REQUEST{"auzrecovreq"};
+inline constexpr const char* AUZ_RECOVERY_RESPONSE{"auzrecovrsp"};
 }; // namespace NetMsgType
 
 /** All known message types (see above). Keep this in the same order as the list of messages above. */
@@ -303,6 +306,8 @@ inline const std::array ALL_NET_MESSAGE_TYPES{std::to_array<std::string>({
     NetMsgType::CFCHECKPT,
     NetMsgType::WTXIDRELAY,
     NetMsgType::SENDTXRCNCL,
+    NetMsgType::AUZ_RECOVERY_REQUEST,
+    NetMsgType::AUZ_RECOVERY_RESPONSE,
 })};
 
 /** nServices flags */

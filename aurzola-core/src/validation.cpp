@@ -3095,6 +3095,10 @@ void Chainstate::UpdateTip(const CBlockIndex* pindexNew)
         return;
     }
 
+    // A change of the validated parent revokes every old recovery lease.
+    ++m_chainman.m_producer_recovery_epoch;
+    m_chainman.m_producer_recovery_observations.clear();
+
     // New best block
     if (m_mempool) {
         m_mempool->AddTransactionsUpdated(1);

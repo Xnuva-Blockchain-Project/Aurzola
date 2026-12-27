@@ -44,6 +44,9 @@ struct NodeContext;
 bool HasEligibleMiningPeer(NodeContext& node);
 // Caller holds cs_main. Normal admission only; no stale-tip override.
 bool NormalMainnetMiningReady(ChainstateManager& chainman, bool has_peer);
+// Shared pure-PoW native recovery gate. Caller holds cs_main.
+bool RecoveryParentMatches(ChainstateManager& chainman, const uint256& parent, int height);
+bool MainnetMiningReady(ChainstateManager& chainman, bool has_peer, bool enabled, bool allow_recovery);
 
 // A transient local template admission failure; not a consensus error.
 class MiningReadinessUnavailable : public std::runtime_error {
@@ -102,7 +105,8 @@ public:
         bool print_modified_fee{DEFAULT_PRINT_MODIFIED_FEE};
         // Supplied by the live node mining interface; checked for every template.
         std::function<bool()> has_mining_peer{};
-        // Native recovery is opt-in; generic template callers retain normal IBD checks.
+        // Explicit producer intent; no ordinary IBD bypass.
+        bool allow_mainnet_mining{false};
         bool allow_stale_tip_recovery{false};
     };
 

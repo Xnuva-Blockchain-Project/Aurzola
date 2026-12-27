@@ -61,8 +61,9 @@ inline bool CanCreateProductionBlock(const ChainIdentityPolicy& policy,
            tip->nChainWork >= UintToArith256(*work);
 }
 
-// Local, explicitly opted-in recovery for one independently corroborated parent.
-// This never changes IBD state, chain selection, proof of work or block validity.
+// Historical incident-specific recovery fixture retained for existing qualification.
+// Live producers use node::MainnetMiningReady and renewable exact-parent leases.
+// This fixture never grants live mining permission in Rocket 02B.
 struct StaleTipRecoveryPolicy {
     int height;
     std::string_view hash;

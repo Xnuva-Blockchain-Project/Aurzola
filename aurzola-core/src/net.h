@@ -740,7 +740,10 @@ public:
     std::atomic_bool fSuccessfullyConnected{false};
     // Setting fDisconnect to true will cause the node to be disconnected the
     // next time DisconnectNodes() runs
-    std::atomic_bool fDisconnect{false};
+    // Recovery evidence holds the exact connection's monotonic disconnect token.
+    const std::shared_ptr<std::atomic_bool> m_disconnect_state{std::make_shared<std::atomic_bool>(false)};
+    std::atomic_bool& fDisconnect{*m_disconnect_state};
+    std::shared_ptr<const std::atomic_bool> GetDisconnectState() const { return m_disconnect_state; }
     CountingSemaphoreGrant<> grantOutbound;
     std::atomic<int> nRefCount{0};
 

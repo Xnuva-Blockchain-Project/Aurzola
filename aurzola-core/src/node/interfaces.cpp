@@ -955,8 +955,10 @@ public:
             if (!mainnet) return true;
             const auto* tip = chainman().ActiveTip();
             return tip && tip->GetBlockHash() == parent &&
-                m_node.connman && m_node.connman->GetNetworkActive() &&
-                NormalMainnetMiningReady(chainman(), has_peer);
+                m_node.connman && m_node.connman->GetNetworkActive() && m_node.args &&
+                MainnetMiningReady(chainman(),has_peer,
+                    m_node.args->GetBoolArg("-enablemainnetmining",false),
+                    m_node.args->GetBoolArg("-recoverstalemainnettip",false));
         };
         return chainman().ProcessNewBlock(std::make_shared<const CBlock>(m_block_template->block), /*force_processing=*/true, /*min_pow_checked=*/true, /*new_block=*/nullptr, admission);
     }
@@ -1025,18 +1027,21 @@ public:
 
         if (!maybe_tip) return {};
 
+        const bool mainnet=chainman().GetParams().GetChainType()==ChainType::MAIN;
+        const bool enabled=m_node.args && m_node.args->GetBoolArg("-enablemainnetmining",false);
+        const bool recover=m_node.args && m_node.args->GetBoolArg("-recoverstalemainnettip",false);
+        if (mainnet && !enabled) throw MiningReadinessUnavailable("Aurzola: mainnet mining not enabled");
         if (cooldown) {
-            // Do not return a template during IBD, because it can have long
-            // pauses and sometimes takes a while to get started. Although this
-            // is useful in general, it's gated behind the cooldown argument,
-            // because on regtest and single miner signets this would wait
-            // forever if no block was mined in the past day.
-            while (chainman().IsInitialBlockDownload()) {
+            // The shared readiness decision, not global IBD alone, controls
+            // local templates. Regtest and ordinary non-mainnet behavior remain.
+            while (mainnet || chainman().IsInitialBlockDownload()) {
+                if (mainnet) {
+                    const bool peer=HasEligibleMiningPeer(m_node);
+                    if (WITH_LOCK(cs_main, return MainnetMiningReady(chainman(),peer,enabled,recover))) break;
+                }
                 maybe_tip = waitTipChanged(maybe_tip->hash, MillisecondsDouble{1000});
                 if (!maybe_tip || chainman().m_interrupt || WITH_LOCK(notifications().m_tip_block_mutex, return m_interrupt_mining)) return {};
             }
-
-            // Also wait during the final catch-up moments after IBD.
             if (!CooldownIfHeadersAhead(chainman(), notifications(), *maybe_tip, m_interrupt_mining)) return {};
         }
 

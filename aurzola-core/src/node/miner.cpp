@@ -63,11 +63,68 @@ bool NormalMainnetMiningReady(ChainstateManager& chainman, bool has_peer)
     const auto* tip = chainman.ActiveTip();
     return chainman.GetParams().GetChainType() == ChainType::MAIN &&
         !chainman.m_interrupt && !chainman.m_blockman.LoadingBlocks() &&
+        &chainman.ActiveChainstate()==&chainman.CurrentChainstate() &&
+        chainman.HistoricalChainstate()==nullptr &&
         tip && tip == chainman.m_best_header && tip->IsValid(BLOCK_VALID_SCRIPTS) &&
+        tip->nChainWork>=chainman.MinimumChainWork() &&
         tip->GetBlockTime() >= GetTime() - 2 * 60 * 60 &&
         aurzola::security::CanCreateProductionBlock(
             aurzola::security::MAINNET_CHAIN_IDENTITY_POLICY, tip,
             chainman.IsInitialBlockDownload(), has_peer);
+}
+
+// Exact local parent: historical anchors, work, canonical validated tip and
+// complete current chainstate. No issuance-record dependency on pure PoW.
+bool RecoveryParentMatches(ChainstateManager& chainman, const uint256& parent, int height)
+{
+    AssertLockHeld(cs_main);
+    const auto* tip=chainman.ActiveTip();
+    return chainman.GetParams().GetChainType()==ChainType::MAIN &&
+        !chainman.m_interrupt && !chainman.m_blockman.LoadingBlocks() &&
+        &chainman.ActiveChainstate()==&chainman.CurrentChainstate() &&
+        chainman.HistoricalChainstate()==nullptr &&
+        tip && tip==chainman.m_best_header && tip->phashBlock &&
+        tip->nHeight==height && tip->GetBlockHash()==parent &&
+        tip->IsValid(BLOCK_VALID_SCRIPTS) && (tip->nStatus & BLOCK_HAVE_DATA) &&
+        tip->nChainWork>=chainman.MinimumChainWork() &&
+        chainman.ActiveChainstate().CoinsTip().GetBestBlock()==parent &&
+        aurzola::security::CanCreateProductionBlock(
+            aurzola::security::MAINNET_CHAIN_IDENTITY_POLICY,tip,false,true);
+}
+
+bool MainnetMiningReady(ChainstateManager& chainman, bool has_peer, bool enabled, bool allow_recovery)
+{
+    AssertLockHeld(cs_main);
+    if (!enabled || !has_peer) return false;
+    if (NormalMainnetMiningReady(chainman,has_peer)) return true;
+    const auto* tip=chainman.ActiveTip();
+    if (!allow_recovery || !tip || !tip->phashBlock ||
+        !RecoveryParentMatches(chainman,tip->GetBlockHash(),tip->nHeight)) return false;
+    const auto now=GetTime();
+    const bool stale=tip->GetBlockTime()<now-2*60*60;
+    const bool ibd=chainman.IsInitialBlockDownload();
+    // IBD remains latched normally. Recovery may only address an age-only hold.
+    const bool age_only=ibd && tip->GetBlockTime()<now-chainman.m_options.max_tip_age.count();
+    if ((!stale && !age_only) || (ibd && !age_only) ||
+        chainman.m_producer_recovery_updates.load()!=0 ||
+        chainman.m_producer_recovery_blocks_pending!=0 ||
+        !chainman.m_producer_recovery_headers_pending.empty()) return false;
+    using Observation=ChainstateManager::ProducerRecoveryObservation;
+    const auto eligible=[&](const Observation& obs) {
+        return obs.epoch==chainman.m_producer_recovery_epoch &&
+            obs.genesis==chainman.GetConsensus().hashGenesisBlock &&
+            obs.parent==tip->GetBlockHash() && obs.height==tip->nHeight &&
+            std::chrono::steady_clock::now()<obs.expires &&
+            obs.disconnected && !obs.disconnected->load();
+    };
+    const Observation* first=nullptr;
+    for (const auto& [id,obs]:chainman.m_producer_recovery_observations) {
+        if (!eligible(obs)) continue;
+        if (!first || !eligible(*first)) first=&obs;
+        else if (first->group!=obs.group && eligible(obs) && eligible(*first))
+            return chainman.m_producer_recovery_updates.load()==0;
+    }
+    return false;
 }
 
 int64_t GetMinimumTime(const CBlockIndex* pindexPrev, const int64_t difficulty_adjustment_interval)
@@ -134,6 +191,9 @@ BlockAssembler::BlockAssembler(Chainstate& chainstate, const CTxMemPool* mempool
 
 void ApplyArgsManOptions(const ArgsManager& args, BlockAssembler::Options& options)
 {
+    // Producer permissions are node-owned configuration, not caller assertions.
+    options.allow_mainnet_mining=args.GetBoolArg("-enablemainnetmining",false);
+    options.allow_stale_tip_recovery=options.allow_mainnet_mining && args.GetBoolArg("-recoverstalemainnettip",false);
     // Block resource limits
     options.nBlockMaxWeight = args.GetIntArg("-blockmaxweight", options.nBlockMaxWeight);
     if (const auto blockmintxfee{args.GetArg("-blockmintxfee")}) {
@@ -179,15 +239,8 @@ std::unique_ptr<CBlockTemplate> BlockAssembler::CreateNewBlock()
     // Regtest is deliberately isolated; unresolved networks remain fail-closed.
     if (chainparams.GetChainType() != ChainType::REGTEST) {
         auto& chainman = m_chainstate.m_chainman;
-        const bool loading = chainman.m_blockman.LoadingBlocks();
-        const bool normal_ready = NormalMainnetMiningReady(chainman, has_peer);
-        const bool recovery_ready = aurzola::security::CanRecoverStaleTip(
-            aurzola::security::MAINNET_CHAIN_IDENTITY_POLICY,
-            aurzola::security::MAINNET_STALE_TIP_RECOVERY, pindexPrev,
-            chainman.m_best_header, loading, has_peer,
-            m_options.allow_stale_tip_recovery, GetTime());
-        if (chainparams.GetChainType() != ChainType::MAIN ||
-            (!normal_ready && !recovery_ready)) {
+        if (!MainnetMiningReady(chainman,has_peer,m_options.allow_mainnet_mining,
+                                m_options.allow_stale_tip_recovery)) {
             throw MiningReadinessUnavailable("Aurzola: block production disabled pending canonical chain verification");
         }
     }
@@ -537,11 +590,12 @@ std::unique_ptr<CBlockTemplate> WaitAndCreateNewBlock(ChainstateManager& chainma
          * We'll also create a new template if the tip changed during this iteration.
          */
         if (options.fee_threshold < MAX_MONEY || tip_changed) {
-            auto new_tmpl{BlockAssembler{
-                chainman.ActiveChainstate(),
-                mempool,
-                observed_options}
-                              .CreateNewBlock()};
+            std::unique_ptr<CBlockTemplate> new_tmpl;
+            try {
+                new_tmpl=BlockAssembler{chainman.ActiveChainstate(),mempool,observed_options}.CreateNewBlock();
+            } catch (const MiningReadinessUnavailable&) {
+                continue; // Transient lease or parent loss; wait for fresh work.
+            }
 
             // If the tip changed, return the new template regardless of its fees.
             if (tip_changed) return new_tmpl;

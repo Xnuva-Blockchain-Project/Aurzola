@@ -10,6 +10,7 @@
 #include <chainparams.h>
 #include <chainparamsbase.h>
 #include <common/system.h>
+#include <common/args.h>
 #include <consensus/amount.h>
 #include <consensus/consensus.h>
 #include <consensus/merkle.h>
@@ -22,6 +23,9 @@
 #include <key_io.h>
 #include <net.h>
 #include <node/context.h>
+#ifdef XNUVA_NATIVE_CPU_MINING
+#include <node/cpu_mining.h>
+#endif
 #include <node/miner.h>
 #include <node/warnings.h>
 #include <policy/ephemeral_policy.h>
@@ -255,6 +259,8 @@ static bool GenerateBlock(ChainstateManager& chainman, CBlock&& block, uint64_t&
 
 static UniValue generateBlocks(ChainstateManager& chainman, Mining& miner, const CScript& coinbase_output_script, int nGenerate, uint64_t nMaxTries)
 {
+    if (chainman.GetParams().GetChainType()==ChainType::MAIN)
+        throw JSONRPCError(RPC_MISC_ERROR,"Aurzola mainnet native mining uses startproductionmining");
     UniValue blockHashes(UniValue::VARR);
     RandomXMiningContext mining_context;
     while (nGenerate > 0 && !chainman.m_interrupt) {
@@ -437,6 +443,8 @@ static RPCHelpMan generateblock()
     }
 
     NodeContext& node = EnsureAnyNodeContext(request.context);
+    if (EnsureChainman(node).GetParams().GetChainType()==ChainType::MAIN)
+        throw JSONRPCError(RPC_MISC_ERROR,"Aurzola mainnet native mining uses startproductionmining");
     Mining& miner = EnsureMining(node);
     const CTxMemPool& mempool = EnsureMemPool(node);
 
@@ -872,7 +880,7 @@ static RPCHelpMan getblocktemplate()
             throw JSONRPCError(RPC_CLIENT_NOT_CONNECTED, CLIENT_NAME " is not connected!");
         }
 
-        if (miner.isInitialBlockDownload()) {
+        if (miner.isInitialBlockDownload() && chainman.GetParams().GetChainType()!=ChainType::MAIN) {
             throw JSONRPCError(RPC_CLIENT_IN_INITIAL_DOWNLOAD, CLIENT_NAME " is in initial sync and waiting for blocks...");
         }
     }
@@ -880,6 +888,8 @@ static RPCHelpMan getblocktemplate()
     static unsigned int nTransactionsUpdatedLast;
     const CTxMemPool& mempool = EnsureMemPool(node);
     const bool mainnet = chainman.GetParams().GetChainType() == ChainType::MAIN;
+    const bool enabled=node.args && node.args->GetBoolArg("-enablemainnetmining",false);
+    const bool recover=node.args && node.args->GetBoolArg("-recoverstalemainnettip",false);
     bool observed_peer = mainnet && node::HasEligibleMiningPeer(node);
 
     WAIT_LOCK(cs_main, cs_main_lock);
@@ -954,7 +964,7 @@ static RPCHelpMan getblocktemplate()
         tip = CHECK_NONFATAL(miner.getTip()).value().hash;
     }
 
-    if (mainnet && !node::NormalMainnetMiningReady(chainman, observed_peer)) {
+    if (mainnet && !node::MainnetMiningReady(chainman,observed_peer,enabled,recover)) {
         throw JSONRPCError(RPC_CLIENT_IN_INITIAL_DOWNLOAD, "Aurzola mining readiness unavailable");
     }
 
@@ -997,7 +1007,7 @@ static RPCHelpMan getblocktemplate()
         }
         if (!fresh || fresh->getBlock().hashPrevBlock != tip ||
             CHECK_NONFATAL(miner.getTip()).value().hash != tip ||
-            (mainnet && !node::NormalMainnetMiningReady(chainman, observed_peer))) {
+            (mainnet && !node::MainnetMiningReady(chainman,observed_peer,enabled,recover))) {
             throw JSONRPCError(RPC_CLIENT_IN_INITIAL_DOWNLOAD, "Aurzola mining parent or readiness changed");
         }
         block_template = std::move(fresh);
@@ -1228,9 +1238,16 @@ static RPCHelpMan submitblock()
         throw JSONRPCError(RPC_DESERIALIZATION_ERROR, "Block decode failed");
     }
 
-    ChainstateManager& chainman = EnsureAnyChainman(request.context);
+    NodeContext& node=EnsureAnyNodeContext(request.context);
+    ChainstateManager& chainman = EnsureChainman(node);
+    const bool mainnet=chainman.GetParams().GetChainType()==ChainType::MAIN;
+    const bool enabled=node.args && node.args->GetBoolArg("-enablemainnetmining",false);
+    const bool recover=node.args && node.args->GetBoolArg("-recoverstalemainnettip",false);
+    const bool observed_peer=mainnet && node::HasEligibleMiningPeer(node);
     {
         LOCK(cs_main);
+        const auto* known=chainman.m_blockman.LookupBlockIndex(block.GetHash());
+        if (mainnet && known && known->IsValid(BLOCK_VALID_SCRIPTS)) return "duplicate";
         const CBlockIndex* pindex = chainman.m_blockman.LookupBlockIndex(block.hashPrevBlock);
         if (pindex) {
             chainman.UpdateUncommittedBlockStructures(block, pindex);
@@ -1240,8 +1257,22 @@ static RPCHelpMan submitblock()
     bool new_block;
     auto sc = std::make_shared<submitblock_StateCatcher>(block.GetHash());
     CHECK_NONFATAL(chainman.m_options.signals)->RegisterSharedValidationInterface(sc);
-    bool accepted = chainman.ProcessNewBlock(blockptr, /*force_processing=*/true, /*min_pow_checked=*/true, /*new_block=*/&new_block);
+    // This private RPC is the local ASIC producer submission endpoint.
+    // Ordinary P2P block reception still invokes unmodified consensus validation.
+    bool revoked=false;
+    const auto admission=[&] {
+        if (!mainnet) return true;
+        const auto* tip=chainman.ActiveTip();
+        const bool allowed=tip && tip->GetBlockHash()==block.hashPrevBlock &&
+            node.connman && node.connman->GetNetworkActive() &&
+            !(node.shutdown_signal && *node.shutdown_signal) &&
+            node::MainnetMiningReady(chainman,observed_peer,enabled,recover);
+        if (!allowed) revoked=true;
+        return allowed;
+    };
+    bool accepted = chainman.ProcessNewBlock(blockptr, /*force_processing=*/true, /*min_pow_checked=*/true, /*new_block=*/&new_block,admission);
     CHECK_NONFATAL(chainman.m_options.signals)->UnregisterSharedValidationInterface(sc);
+    if (revoked) return "stale-or-not-ready";
     if (!new_block && accepted) {
         return "duplicate";
     }
@@ -1293,6 +1324,87 @@ static RPCHelpMan submitheader()
     };
 }
 
+#ifdef XNUVA_NATIVE_CPU_MINING
+static RPCHelpMan startproductionmining()
+{
+    return RPCHelpMan{"startproductionmining",
+        "Start one explicit local native mainnet CPU mining session. Waits for native readiness without bypassing chain verification. Does not unlock wallets.",
+        {{"address",RPCArg::Type::STR,RPCArg::Optional::NO,"Reward address"},
+         {"threads",RPCArg::Type::NUM,RPCArg::Optional::NO,"CPU workers (1-16)"}},
+        RPCResult{RPCResult::Type::BOOL,"","Session started"},
+        RPCExamples{HelpExampleCli("startproductionmining","address 2")},
+        [](const RPCHelpMan& self,const JSONRPCRequest& request)->UniValue {
+            auto& node=EnsureAnyNodeContext(request.context);
+            const auto dest=DecodeDestination(request.params[0].get_str());
+            const int threads=self.Arg<int>("threads");
+            if (!IsValidDestination(dest) || threads<1 || threads>16)
+                throw JSONRPCError(RPC_INVALID_PARAMETER,"Valid reward address and 1-16 threads required");
+            std::lock_guard lock(node.headless_mining_mutex);
+            if (node.headless_mining_shutdown.load() ||
+                (node.headless_mining_session && !node.headless_mining_session->status().finished))
+                throw JSONRPCError(RPC_MISC_ERROR,"Node shutting down or native mining session already running");
+            node.headless_mining_session.reset();
+            try {
+                node.headless_mining_session=std::make_shared<node::CpuMiningSession>(
+                    node,GetScriptForDestination(dest),static_cast<unsigned>(threads),true);
+            } catch (const std::exception& e) {
+                throw JSONRPCError(RPC_MISC_ERROR,e.what());
+            }
+            return true;
+        }};
+}
+static RPCHelpMan stopproductionmining()
+{
+    return RPCHelpMan{"stopproductionmining",
+        "Stop the local native CPU mining session and join all workers before returning.",
+        {},RPCResult{RPCResult::Type::NUM,"","Accepted blocks in the session"},
+        RPCExamples{HelpExampleCli("stopproductionmining","")},
+        [](const RPCHelpMan&,const JSONRPCRequest& request)->UniValue {
+            auto& node=EnsureAnyNodeContext(request.context);
+            std::lock_guard lock(node.headless_mining_mutex);
+            if (!node.headless_mining_session) return 0;
+            node.headless_mining_session->stopAndWait();
+            return node.headless_mining_session->status().accepted;
+        }};
+}
+static RPCHelpMan getproductionminingstatus()
+{
+    return RPCHelpMan{"getproductionminingstatus","Report native local CPU mining session status and current readiness.",
+        {},RPCResult{RPCResult::Type::OBJ,"","",{
+            {RPCResult::Type::STR,"state","Native engine state"},
+            {RPCResult::Type::BOOL,"ready","Current native readiness"},
+            {RPCResult::Type::BOOL,"finished","Session finished or faulted"},
+            {RPCResult::Type::BOOL,"stopping","Stop requested"},
+            {RPCResult::Type::STR,"algorithm","Mining algorithm"},
+            {RPCResult::Type::NUM,"hashes","Computed hashes"},
+            {RPCResult::Type::NUM,"accepted","Accepted blocks"},
+            {RPCResult::Type::NUM,"rejected","Rejected blocks"},
+            {RPCResult::Type::NUM,"stale","Stale candidates"},
+            {RPCResult::Type::STR_AMOUNT,"rewards","Accepted public rewards"}}},
+        RPCExamples{HelpExampleCli("getproductionminingstatus","")},
+        [](const RPCHelpMan&,const JSONRPCRequest& request)->UniValue {
+            auto& node=EnsureAnyNodeContext(request.context);
+            std::lock_guard lock(node.headless_mining_mutex);
+            node::CpuMiningStatus s;
+            s.state="Stopped";
+            s.finished=true;
+            if (node.headless_mining_session) s=node.headless_mining_session->status();
+            UniValue result(UniValue::VOBJ);
+            result.pushKV("state",s.state);
+            result.pushKV("ready",!node.headless_mining_shutdown.load() && node::CpuMiningReady(node));
+            result.pushKV("finished",s.finished);
+            result.pushKV("stopping",s.stopping);
+            result.pushKV("algorithm",s.algorithm);
+            result.pushKV("hashes",s.hashes);
+            result.pushKV("accepted",s.accepted);
+            result.pushKV("rejected",s.rejected);
+            result.pushKV("stale",s.stale);
+            result.pushKV("rewards",ValueFromAmount(s.accepted_rewards));
+            return result;
+        }};
+}
+#endif
+
 void RegisterMiningRPCCommands(CRPCTable& t)
 {
     static const CRPCCommand commands[]{
@@ -1304,6 +1416,11 @@ void RegisterMiningRPCCommands(CRPCTable& t)
         {"mining", &submitblock},
         {"mining", &submitheader},
 
+#ifdef XNUVA_NATIVE_CPU_MINING
+        {"mining", &startproductionmining},
+        {"mining", &stopproductionmining},
+        {"mining", &getproductionminingstatus},
+#endif
         {"hidden", &generatetoaddress},
         {"hidden", &generatetodescriptor},
         {"hidden", &generateblock},

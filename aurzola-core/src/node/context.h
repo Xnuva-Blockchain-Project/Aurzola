@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <thread>
 #include <vector>
 
@@ -42,6 +43,7 @@ class SignalInterrupt;
 namespace node {
 class KernelNotifications;
 class Warnings;
+class CpuMiningSession;
 
 //! NodeContext struct containing references to chain state and connection
 //! state.
@@ -90,6 +92,10 @@ struct NodeContext {
     //! Manages all the node warnings
     std::unique_ptr<node::Warnings> warnings;
     std::thread background_init_thread;
+
+    std::mutex headless_mining_mutex;
+    std::atomic_bool headless_mining_shutdown{false};
+    std::shared_ptr<CpuMiningSession> headless_mining_session;
 
     //! Declare default constructor and destructor that are not inline, so code
     //! instantiating the NodeContext struct doesn't need to #include class

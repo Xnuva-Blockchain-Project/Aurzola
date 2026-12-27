@@ -1082,6 +1082,22 @@ public:
         because CBlockIndexWorkComparator tiebreaker rules are not applied. */
     CBlockIndex* m_best_header GUARDED_BY(::cs_main){nullptr};
 
+    // Expiring native producer recovery evidence. No chain-selection authority.
+    struct ProducerRecoveryObservation {
+        uint256 genesis;
+        uint256 parent;
+        int height;
+        uint64_t group;
+        uint64_t epoch;
+        std::chrono::steady_clock::time_point expires;
+        std::shared_ptr<const std::atomic_bool> disconnected;
+    };
+    uint64_t m_producer_recovery_epoch GUARDED_BY(::cs_main){0};
+    std::map<int64_t, ProducerRecoveryObservation> m_producer_recovery_observations GUARDED_BY(::cs_main);
+    size_t m_producer_recovery_blocks_pending GUARDED_BY(::cs_main){0};
+    std::set<int64_t> m_producer_recovery_headers_pending GUARDED_BY(::cs_main);
+    std::atomic_uint m_producer_recovery_updates{0};
+
     //! The total number of bytes available for us to use across all in-memory
     //! coins caches. This will be split somehow across chainstates.
     size_t m_total_coinstip_cache{0};

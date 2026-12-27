@@ -47,9 +47,8 @@ bool ProducerRunning(const NodeContext& node)
         !(node.shutdown_signal && *node.shutdown_signal);
 }
 
-// Only use a peer observation obtained outside cs_main. This is not an
-// exact-connection recovery quorum; the existing historical recovery gate
-// remains unchanged until its separate review.
+// Observe general connectivity outside cs_main; the shared recovery gate
+// rechecks exact live connection leases under cs_main.
 bool MiningReadyLocked(NodeContext& node, bool has_peer,
                        const std::optional<uint256>& expected_parent)
 {
@@ -64,26 +63,8 @@ bool MiningReadyLocked(NodeContext& node, bool has_peer,
     if (type!=ChainType::MAIN || chain.GetConsensus().hashGenesisBlock!=MAIN_GENESIS ||
         !node.args->GetBoolArg("-enablemainnetmining",false) ||
         !has_peer || !node.connman || !node.connman->GetNetworkActive()) return false;
-    const bool loading=chain.m_blockman.LoadingBlocks();
-    namespace resilience = xnuva::resilience;
-    resilience::Snapshot snapshot;
-    snapshot.connected = has_peer;
-    snapshot.loading = loading;
-    snapshot.scripts_valid = tip->IsValid(BLOCK_VALID_SCRIPTS);
-    snapshot.active_tip_is_best_header = tip == chain.m_best_header;
-    snapshot.fresh_tip = tip->GetBlockTime() >= GetTime()-2*60*60;
-    if (!loading && snapshot.active_tip_is_best_header && snapshot.fresh_tip) {
-        snapshot.initial_download = chain.IsInitialBlockDownload();
-        snapshot.chain_identity_valid = NormalMainnetMiningReady(chain, has_peer);
-    }
-    snapshot.template_matches_current_parent = true;
-    const bool normal_ready = resilience::may_hash(
-        resilience::decide(resilience::Intent::mine, snapshot));
-    return normal_ready || aurzola::security::CanRecoverStaleTip(
-        aurzola::security::MAINNET_CHAIN_IDENTITY_POLICY,
-        aurzola::security::MAINNET_STALE_TIP_RECOVERY, tip, chain.m_best_header,
-        loading, has_peer,
-        node.args->GetBoolArg("-recoverstalemainnettip",false), GetTime());
+    return MainnetMiningReady(chain,has_peer,true,
+        node.args->GetBoolArg("-recoverstalemainnettip",false));
 }
 
 bool MiningReady(NodeContext& node, const std::optional<uint256>& expected_parent=std::nullopt)
@@ -274,10 +255,18 @@ struct CpuMiningSession::Impl {
     std::atomic<bool> finished{false};
 };
 
-CpuMiningSession::CpuMiningSession(NodeContext& node,const CScript& reward,unsigned threads)
+CpuMiningSession::CpuMiningSession(NodeContext& node,const CScript& reward,unsigned threads,bool wait_for_ready)
     : m_impl(std::make_unique<Impl>())
 {
-    if (!MiningReady(node) || reward.empty() || threads<1 || threads>16)
+    if (reward.empty() || threads<1 || threads>16)
+        throw std::runtime_error("CPU mining requires a valid reward destination and 1-16 threads");
+    if (wait_for_ready && (!ProducerRunning(node) ||
+        node.chainman->GetParams().GetChainType()!=ChainType::MAIN ||
+        node.chainman->GetConsensus().hashGenesisBlock!=MAIN_GENESIS ||
+        !node.args->GetBoolArg("-enablemainnetmining",false)))
+        throw std::runtime_error("Headless mining requires explicit enabled Aurzola mainnet intent");
+    const bool ready=MiningReady(node);
+    if (!ready && !wait_for_ready)
         throw std::runtime_error("CPU mining requires a qualified network, ready node and reward destination");
     m_impl->adapter=std::make_shared<NativeAdapter>(node,reward,threads);
     m_impl->engine.start(m_impl->adapter,{threads,32,250ms});
@@ -299,6 +288,16 @@ void CpuMiningSession::requestStop()
     } catch (...) {
         p->stopping.store(false);
         throw;
+    }
+}
+void CpuMiningSession::stopAndWait()
+{
+    if (m_impl->stopper.joinable()) {
+        m_impl->stopper.join();
+    } else {
+        m_impl->stopping.store(true);
+        m_impl->engine.stop();
+        m_impl->finished.store(true);
     }
 }
 CpuMiningStatus CpuMiningSession::status() const
